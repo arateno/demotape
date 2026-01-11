@@ -247,15 +247,15 @@ PlayerSettings:
   metalCompileShaderBinary: 0
   iOSRenderExtraFrameOnPause: 0
   iosCopyPluginsCodeInsteadOfSymlink: 0
-  appleDeveloperTeamID: 
+  appleDeveloperTeamID: DJ6Z82ND37
   iOSManualSigningProvisioningProfileID: 
   tvOSManualSigningProvisioningProfileID: 
   VisionOSManualSigningProvisioningProfileID: 
   iOSManualSigningProvisioningProfileType: 0
   tvOSManualSigningProvisioningProfileType: 0
   VisionOSManualSigningProvisioningProfileType: 0
-  appleEnableAutomaticSigning: 0
-  iOSRequireARKit: 0
+  appleEnableAutomaticSigning: 1
+  iOSRequireARKit: 1
   iOSAutomaticallyDetectAndAddCapabilities: 1
   appleEnableProMotion: 0
   shaderPrecisionModel: 0
@@ -565,8 +565,8 @@ PlayerSettings:
   logObjCUncaughtExceptions: 1
   enableCrashReportAPI: 0
   cameraUsageDescription: "\u9AD8\u5EA6\u306A\u4F4D\u7F6E\u63A8\u5B9A\u306E\u305F\u3081\u306B\u4F7F\u7528\u3057\u307E\u3059"
-  locationUsageDescription: 
-  microphoneUsageDescription: "\u4F4D\u7F6E\u63A8\u5B9A\u306E\u305F\u3081\u306B\u4F7F\u7528\u3057\u307E\u3059"
+  locationUsageDescription: "\u4F4D\u7F6E\u63A8\u5B9A\u306E\u305F\u3081\u306B\u4F7F\u7528\u3057\u307E\u3059"
+  microphoneUsageDescription: 
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 10.13.0
   switchNMETAOverride: 
