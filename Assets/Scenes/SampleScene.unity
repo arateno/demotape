@@ -133,6 +133,7 @@ GameObject:
   - component: {fileID: 174105350}
   - component: {fileID: 174105352}
   - component: {fileID: 174105351}
+  - component: {fileID: 174105353}
   m_Layer: 5
   m_Name: DebugInfo
   m_TagString: Untagged
@@ -257,6 +258,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 174105349}
   m_CullTransparentMesh: 1
+--- !u!114 &174105353
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 174105349}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c6355ef58c484d80a499ec8dca9dc11, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  debugInfoText: {fileID: 174105351}
+  spatialDataProvider: {fileID: 1442491083}
 --- !u!1 &191634982
 GameObject:
   m_ObjectHideFlags: 0
@@ -1047,8 +1062,8 @@ GameObject:
   m_Component:
   - component: {fileID: 1442491080}
   - component: {fileID: 1442491079}
-  - component: {fileID: 1442491081}
   - component: {fileID: 1442491082}
+  - component: {fileID: 1442491083}
   m_Layer: 0
   m_Name: XR Origin
   m_TagString: Untagged
@@ -1089,25 +1104,6 @@ Transform:
   - {fileID: 718006263}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1442491081
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1442491078}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 02ef4fe03999a4205a65496b7fa91cbe, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  earthManager: {fileID: 1164370878}
-  raycastManager: {fileID: 1442491082}
-  cesiumGeoreference: {fileID: 1854028168}
-  minAccuracy: 10
-  showDebugLog: 1
-  debugInfoText: {fileID: 174105351}
-  maxRayDistance: 1000
 --- !u!114 &1442491082
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1121,6 +1117,23 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_RaycastPrefab: {fileID: 0}
+--- !u!114 &1442491083
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1442491078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5108d24caa8804e329f8a8f7a7f5a954, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  earthManager: {fileID: 1164370878}
+  raycastManager: {fileID: 1442491082}
+  maxRayDistance: 1000
+  minAccuracy: 10
+  showDebugLog: 1
 --- !u!1 &1544835785
 GameObject:
   m_ObjectHideFlags: 0
@@ -1280,6 +1293,7 @@ GameObject:
   - component: {fileID: 1854028169}
   - component: {fileID: 1854028168}
   - component: {fileID: 1854028167}
+  - component: {fileID: 1854028170}
   m_Layer: 0
   m_Name: CesiumGeoreference
   m_TagString: Untagged
@@ -1342,6 +1356,22 @@ Transform:
   - {fileID: 1740566794}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1854028170
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1854028166}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 908d87609e3aa4a11b0200f87db5a4db, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  cesiumGeoreference: {fileID: 1854028168}
+  spatialDataProvider: {fileID: 1442491083}
+  enablePositionSync: 1
+  showSyncLog: 0
 --- !u!1 &1955302718
 GameObject:
   m_ObjectHideFlags: 0
