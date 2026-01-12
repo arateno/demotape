@@ -29,6 +29,7 @@ public class SimpleCesiumAR : MonoBehaviour
     private bool isAligned = false;
     private float softwareDistance = -1f;
     private float hardwareDistance = -1f;
+    private float groundHeight = -1f;
 
     void Update()
     {
@@ -92,7 +93,7 @@ public class SimpleCesiumAR : MonoBehaviour
         if (!isAligned)
         {
             isAligned = true;
-            Debug.Log($"<color=green>✅ AR位置合わせ完了!</color>");
+            Debug.Log($"<color=green>AR位置合わせ完了!</color>");
             Debug.Log($"位置: ({pose.Latitude:F6}, {pose.Longitude:F6}, {pose.Altitude:F2}m)");
             Debug.Log($"精度: {pose.HorizontalAccuracy:F2}m");
         }
@@ -102,6 +103,9 @@ public class SimpleCesiumAR : MonoBehaviour
 
         // H距離（Hardware distance）を計測
         MeasureHardwareDistance();
+
+        // 地面からの高度を計測
+        MeasureGroundHeight();
 
         UpdateDebugUI(pose, earthState);
     }
@@ -171,6 +175,30 @@ public class SimpleCesiumAR : MonoBehaviour
         }
     }
 
+    void MeasureGroundHeight()
+    {
+        Camera cam = Camera.main;
+        if (cam == null)
+        {
+            groundHeight = -1f;
+            return;
+        }
+
+        // カメラの位置から真下にRayを飛ばす
+        Ray ray = new Ray(cam.transform.position, Vector3.down);
+        RaycastHit hit;
+
+        if (Physics.Raycast(ray, out hit, maxRayDistance))
+        {
+            // 地面までの距離 = 地上からの高度
+            groundHeight = hit.distance;
+        }
+        else
+        {
+            groundHeight = -1f;
+        }
+    }
+
     void UpdateDebugUI(GeospatialPose? pose, EarthState earthState)
     {
         if (debugInfoText == null) return;
@@ -197,13 +225,14 @@ public class SimpleCesiumAR : MonoBehaviour
             if (pitch > 180f) pitch -= 360f;
         }
 
-        string alignedText = isAligned ? "✓" : "×";
+        string alignedText = isAligned ? "O" : "X";
         string sDistanceText = softwareDistance >= 0 ? $"{softwareDistance:F1}m" : "---";
         string hDistanceText = hardwareDistance >= 0 ? $"{hardwareDistance:F1}m" : "---";
+        string groundHeightText = groundHeight >= 0 ? $"(地上{groundHeight:F1}m)" : "";
 
         debugInfoText.text =
             $"Geospatial API 状態: {stateText} {alignedText}\n\n" +
-            $"緯度, 経度, 高度: {p.Latitude:F6}, {p.Longitude:F6}, {p.Altitude:F1}m\n" +
+            $"緯度, 経度, 高度: {p.Latitude:F6}, {p.Longitude:F6}, {p.Altitude:F1}m {groundHeightText}\n" +
             $"方位角, 仰角: {heading:F1}°, {pitch:F1}°\n" +
             $"推定誤差: 水平{p.HorizontalAccuracy:F1}m, 垂直{p.VerticalAccuracy:F1}m, 方位角{p.OrientationYawAccuracy:F1}°\n\n" +
             $"H距離: {hDistanceText}\n" +
