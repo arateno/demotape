@@ -2,11 +2,14 @@ using UnityEngine;
 using Google.XR.ARCoreExtensions;
 using CesiumForUnity;
 using TMPro;
+using UnityEngine.XR.ARFoundation;
+using System.Collections.Generic;
 
 public class SimpleCesiumAR : MonoBehaviour
 {
     [Header("AR Components")]
     public AREarthManager earthManager;
+    public ARRaycastManager raycastManager;
 
     [Header("Cesium Components")]
     public CesiumGeoreference cesiumGeoreference;
@@ -19,7 +22,13 @@ public class SimpleCesiumAR : MonoBehaviour
     public bool showDebugLog = true;
     public TMP_Text debugInfoText;
 
+    [Header("Distance Measurement")]
+    [Tooltip("Raycast の最大距離")]
+    public float maxRayDistance = 1000f;
+
     private bool isAligned = false;
+    private float softwareDistance = -1f;
+    private float hardwareDistance = -1f;
 
     void Update()
     {
@@ -78,11 +87,7 @@ public class SimpleCesiumAR : MonoBehaviour
         cesiumGeoreference.longitude = pose.Longitude;
         cesiumGeoreference.height = pose.Altitude;
 
-        // 方位の同期：XR Origin の回転を調整
-        // GeospatialPose.EunRotation は East-Up-North 座標系
-        // Unity の Y軸回転（Yaw）に適用
-        float heading = pose.EunRotation.eulerAngles.y;
-        transform.rotation = Quaternion.Euler(0, heading, 0);
+        // 方位はARKitが自動的に管理するので、XR Originの回転は不要
 
         if (!isAligned)
         {
@@ -92,7 +97,78 @@ public class SimpleCesiumAR : MonoBehaviour
             Debug.Log($"精度: {pose.HorizontalAccuracy:F2}m");
         }
 
+        // S距離（Software distance）を計測
+        MeasureSoftwareDistance();
+
+        // H距離（Hardware distance）を計測
+        MeasureHardwareDistance();
+
         UpdateDebugUI(pose, earthState);
+    }
+
+    void MeasureSoftwareDistance()
+    {
+        Camera cam = Camera.main;
+        if (cam == null)
+        {
+            softwareDistance = -1f;
+            return;
+        }
+
+        // カメラの前方にRayを飛ばす
+        Ray ray = new Ray(cam.transform.position, cam.transform.forward);
+        RaycastHit hit;
+
+        if (Physics.Raycast(ray, out hit, maxRayDistance))
+        {
+            // 3Dモデルにヒット
+            softwareDistance = hit.distance;
+        }
+        else
+        {
+            // ヒットしない場合
+            softwareDistance = -1f;
+        }
+    }
+
+    void MeasureHardwareDistance()
+    {
+        if (raycastManager == null)
+        {
+            hardwareDistance = -1f;
+            return;
+        }
+
+        Camera cam = Camera.main;
+        if (cam == null)
+        {
+            hardwareDistance = -1f;
+            return;
+        }
+
+        // 画面中央からRaycast
+        Vector2 screenCenter = new Vector2(Screen.width / 2f, Screen.height / 2f);
+        List<ARRaycastHit> hits = new List<ARRaycastHit>();
+
+        // AR空間でRaycastを実行（実世界の平面・特徴点を検出）
+        if (raycastManager.Raycast(screenCenter, hits, UnityEngine.XR.ARSubsystems.TrackableType.All))
+        {
+            // 最初のヒット（最も近い）を使用
+            ARRaycastHit hit = hits[0];
+
+            // カメラからヒット位置までの距離を計算
+            float distance = Vector3.Distance(cam.transform.position, hit.pose.position);
+            hardwareDistance = distance;
+
+            if (showDebugLog && Time.frameCount % 60 == 0)
+            {
+                Debug.Log($"AR Raycast hit at distance: {distance:F2}m, TrackableType: {hit.hitType}");
+            }
+        }
+        else
+        {
+            hardwareDistance = -1f;
+        }
     }
 
     void UpdateDebugUI(GeospatialPose? pose, EarthState earthState)
@@ -122,12 +198,16 @@ public class SimpleCesiumAR : MonoBehaviour
         }
 
         string alignedText = isAligned ? "✓" : "×";
+        string sDistanceText = softwareDistance >= 0 ? $"{softwareDistance:F1}m" : "---";
+        string hDistanceText = hardwareDistance >= 0 ? $"{hardwareDistance:F1}m" : "---";
 
         debugInfoText.text =
             $"Geospatial API 状態: {stateText} {alignedText}\n\n" +
             $"緯度, 経度, 高度: {p.Latitude:F6}, {p.Longitude:F6}, {p.Altitude:F1}m\n" +
             $"方位角, 仰角: {heading:F1}°, {pitch:F1}°\n" +
-            $"推定誤差: 水平{p.HorizontalAccuracy:F1}m, 垂直{p.VerticalAccuracy:F1}m, 方位角{p.OrientationYawAccuracy:F1}°";
+            $"推定誤差: 水平{p.HorizontalAccuracy:F1}m, 垂直{p.VerticalAccuracy:F1}m, 方位角{p.OrientationYawAccuracy:F1}°\n\n" +
+            $"H距離: {hDistanceText}\n" +
+            $"S距離: {sDistanceText}";
     }
 
     string GetEarthStateText(EarthState state)

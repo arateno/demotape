@@ -1048,6 +1048,7 @@ GameObject:
   - component: {fileID: 1442491080}
   - component: {fileID: 1442491079}
   - component: {fileID: 1442491081}
+  - component: {fileID: 1442491082}
   m_Layer: 0
   m_Name: XR Origin
   m_TagString: Untagged
@@ -1101,10 +1102,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   earthManager: {fileID: 1164370878}
+  raycastManager: {fileID: 1442491082}
   cesiumGeoreference: {fileID: 1854028168}
-  minAccuracy: 10
+  minAccuracy: 100
   showDebugLog: 1
   debugInfoText: {fileID: 174105351}
+  maxRayDistance: 1000
+--- !u!114 &1442491082
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1442491078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa17d122634046b4a8e23048891fafc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_RaycastPrefab: {fileID: 0}
 --- !u!1 &1544835785
 GameObject:
   m_ObjectHideFlags: 0
@@ -1155,7 +1171,7 @@ MonoBehaviour:
   _ionAssetID: 96188
   _ionAccessToken: 
   _ionServer: {fileID: 11400000, guid: 5dfe93ae17e1748aca01968c94b5ec67, type: 2}
-  _maximumScreenSpaceError: 16
+  _maximumScreenSpaceError: 4
   _preloadAncestors: 1
   _preloadSiblings: 1
   _forbidHoles: 0
