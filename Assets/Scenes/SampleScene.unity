@@ -1184,7 +1184,7 @@ MonoBehaviour:
   _ionAssetID: 2602291
   _ionAccessToken: 
   _ionServer: {fileID: 11400000, guid: 5dfe93ae17e1748aca01968c94b5ec67, type: 2}
-  _maximumScreenSpaceError: 16
+  _maximumScreenSpaceError: 42
   _preloadAncestors: 1
   _preloadSiblings: 1
   _forbidHoles: 0
@@ -1258,7 +1258,7 @@ MonoBehaviour:
   _ionAssetID: 1
   _ionAccessToken: 
   _ionServer: {fileID: 11400000, guid: 5dfe93ae17e1748aca01968c94b5ec67, type: 2}
-  _maximumScreenSpaceError: 16
+  _maximumScreenSpaceError: 42
   _preloadAncestors: 1
   _preloadSiblings: 1
   _forbidHoles: 0
@@ -1294,6 +1294,8 @@ GameObject:
   - component: {fileID: 1854028168}
   - component: {fileID: 1854028167}
   - component: {fileID: 1854028170}
+  - component: {fileID: 1854028171}
+  - component: {fileID: 1854028172}
   m_Layer: 0
   m_Name: CesiumGeoreference
   m_TagString: Untagged
@@ -1371,7 +1373,40 @@ MonoBehaviour:
   cesiumGeoreference: {fileID: 1854028168}
   spatialDataProvider: {fileID: 1442491083}
   enablePositionSync: 1
-  showSyncLog: 0
+  fixedHeightOffset: 1.7
+  showSyncLog: 1
+--- !u!114 &1854028171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1854028166}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47d7557bf20ef4d03b82bd47df10136d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  showModels: 1
+  showDebugLog: 0
+--- !u!114 &1854028172
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1854028166}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f923cab63894cc4b3b63b0a961334e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  showIndicators: 1
+  arrowLength: 10
+  arrowWidth: 0.1
+  northColor: {r: 1, g: 0, b: 0, a: 1}
+  eastColor: {r: 0, g: 1, b: 0, a: 1}
+  upColor: {r: 0, g: 0, b: 1, a: 1}
 --- !u!1 &1955302718
 GameObject:
   m_ObjectHideFlags: 0

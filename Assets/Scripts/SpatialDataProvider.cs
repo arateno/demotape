@@ -5,7 +5,6 @@ using System.Collections.Generic;
 
 /// <summary>
 /// AR位置データと距離計測を管理
-/// Manages AR geospatial data retrieval and distance measurements
 /// </summary>
 public class SpatialDataProvider : MonoBehaviour
 {
@@ -27,17 +26,17 @@ public class SpatialDataProvider : MonoBehaviour
     [Tooltip("デバッグログを表示")]
     public bool showDebugLog = true;
 
-    // Current spatial data
+    // 現在の空間データ
     private SpatialInfo currentSpatialInfo;
     private bool isAligned = false;
 
-    // Cached references
+    // キャッシュされた参照
     private Camera mainCamera;
 
-    // Cached list for AR raycasts to avoid allocations
+    // ARレイキャスト用のキャッシュリスト（アロケーション回避）
     private List<ARRaycastHit> cachedHits = new List<ARRaycastHit>();
 
-    // Public property for accessing current data
+    // 現在のデータにアクセスするための公開プロパティ
     public SpatialInfo CurrentSpatialInfo => currentSpatialInfo;
     public bool IsAligned => isAligned;
 
@@ -49,10 +48,10 @@ public class SpatialDataProvider : MonoBehaviour
             Debug.LogError("SpatialDataProvider: Main camera not found");
         }
 
-        // Initialize with unavailable state
+        // 利用不可状態で初期化
         currentSpatialInfo = SpatialInfo.CreateUnavailable(EarthState.ErrorInternal);
 
-        // Warn if optional components are missing
+        // オプショナルコンポーネントが見つからない場合は警告
         if (raycastManager == null)
         {
             Debug.LogWarning("SpatialDataProvider: ARRaycastManager not found. H距離 will be unavailable.");
@@ -65,11 +64,11 @@ public class SpatialDataProvider : MonoBehaviour
     }
 
     /// <summary>
-    /// Updates all spatial information (called every frame)
+    /// 全ての空間情報を更新（毎フレーム呼び出される）
     /// </summary>
     private void UpdateSpatialInfo()
     {
-        // Validate AR components
+        // ARコンポーネントの検証
         if (earthManager == null)
         {
             if (showDebugLog)
@@ -80,7 +79,7 @@ public class SpatialDataProvider : MonoBehaviour
             return;
         }
 
-        // Get Earth state
+        // Earth状態を取得
         EarthState earthState;
         try
         {
@@ -96,7 +95,7 @@ public class SpatialDataProvider : MonoBehaviour
             return;
         }
 
-        // Check if Geospatial API is enabled
+        // Geospatial APIが有効かチェック
         if (earthState != EarthState.Enabled)
         {
             if (showDebugLog)
@@ -107,45 +106,45 @@ public class SpatialDataProvider : MonoBehaviour
             return;
         }
 
-        // Get geospatial pose
+        // Geospatial Poseを取得
         GeospatialPose pose = earthManager.CameraGeospatialPose;
 
-        // Check accuracy threshold
+        // 精度閾値をチェック
         bool meetsAccuracyThreshold = pose.HorizontalAccuracy <= minAccuracy;
 
         if (!meetsAccuracyThreshold)
         {
-            if (showDebugLog && Time.frameCount % 60 == 0) // Log every 60 frames
+            if (showDebugLog && Time.frameCount % 60 == 0) // 60フレームごとにログ
             {
                 Debug.Log($"SpatialDataProvider: Waiting for better accuracy: {pose.HorizontalAccuracy:F2}m");
             }
         }
         else if (!isAligned)
         {
-            // First time alignment achieved
+            // 初回アライメント達成
             isAligned = true;
             Debug.Log($"<color=green>✅ AR位置合わせ完了!</color>");
             Debug.Log($"位置: ({pose.Latitude:F6}, {pose.Longitude:F6}, {pose.Altitude:F2}m)");
             Debug.Log($"精度: {pose.HorizontalAccuracy:F2}m");
         }
 
-        // Calculate all measurements
+        // 全ての計測を実行
         float softwareDistance = MeasureSoftwareDistance();
         float hardwareDistance = MeasureHardwareDistance();
         float groundHeight = MeasureGroundHeight();
 
-        // Extract orientation data
+        // 姿勢データを抽出
         float heading = pose.EunRotation.eulerAngles.y;
         float pitch = GetCameraPitch();
 
-        // Build accuracy info
+        // 精度情報を構築
         var accuracyInfo = new SpatialInfo.AccuracyInfo(
             (float)pose.HorizontalAccuracy,
             (float)pose.VerticalAccuracy,
             (float)pose.OrientationYawAccuracy
         );
 
-        // Create spatial info struct
+        // 空間情報構造体を作成
         currentSpatialInfo = new SpatialInfo(
             pose.Latitude,
             pose.Longitude,
@@ -163,7 +162,6 @@ public class SpatialDataProvider : MonoBehaviour
 
     /// <summary>
     /// S距離: Physics.Raycast で3Dモデルまでの距離を計測
-    /// Measures distance to virtual 3D models using Physics raycast
     /// </summary>
     private float MeasureSoftwareDistance()
     {
@@ -185,7 +183,6 @@ public class SpatialDataProvider : MonoBehaviour
 
     /// <summary>
     /// H距離: ARRaycast で実世界の表面までの距離を計測
-    /// Measures distance to real-world surfaces using AR raycast
     /// </summary>
     private float MeasureHardwareDistance()
     {
@@ -195,7 +192,7 @@ public class SpatialDataProvider : MonoBehaviour
         }
 
         Vector2 screenCenter = new Vector2(Screen.width / 2f, Screen.height / 2f);
-        cachedHits.Clear(); // Reuse list to avoid allocations
+        cachedHits.Clear(); // リストを再利用してアロケーション回避
 
         if (raycastManager.Raycast(screenCenter, cachedHits, UnityEngine.XR.ARSubsystems.TrackableType.All))
         {
@@ -215,7 +212,6 @@ public class SpatialDataProvider : MonoBehaviour
 
     /// <summary>
     /// 地面からの高度: 下向きRaycastで地面までの距離を計測
-    /// Measures height above ground using downward raycast
     /// </summary>
     private float MeasureGroundHeight()
     {
@@ -236,7 +232,7 @@ public class SpatialDataProvider : MonoBehaviour
     }
 
     /// <summary>
-    /// Gets camera pitch angle (仰角)
+    /// カメラの仰角を取得
     /// </summary>
     private float GetCameraPitch()
     {
@@ -247,7 +243,7 @@ public class SpatialDataProvider : MonoBehaviour
 
         float pitch = mainCamera.transform.eulerAngles.x;
 
-        // Convert 0-360 to -180~180
+        // 0-360度を-180~180度に変換
         if (pitch > 180f)
         {
             pitch -= 360f;

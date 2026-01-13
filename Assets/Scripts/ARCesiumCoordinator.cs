@@ -2,27 +2,55 @@ using UnityEngine;
 using CesiumForUnity;
 
 /// <summary>
-/// ARとCesium間の位置同期を管理
-/// Coordinates position synchronization between AR and Cesium
+/// ARとCesium間の位置同期を管理（修正版）
 /// </summary>
 public class ARCesiumCoordinator : MonoBehaviour
 {
+    // UnityとGL(EUN)座標系の変換行列
+    // UnityはZ軸が反転している
+    private static readonly Matrix4x4 _unityWorldToGLWorld = Matrix4x4.Scale(new Vector3(1, 1, -1));
+    private static readonly Quaternion _unityWorldToGLWorldRotation =
+        Quaternion.LookRotation(
+            _unityWorldToGLWorld.GetColumn(2),
+            _unityWorldToGLWorld.GetColumn(1));
+    private static readonly Quaternion _glWorldToUnityWorldRotation =
+        Quaternion.Inverse(_unityWorldToGLWorldRotation);
+
     [Header("Components")]
     [Tooltip("Cesium georeference component")]
     public CesiumGeoreference cesiumGeoreference;
 
-    [Tooltip("Spatial data provider")]
+    [Tooltip("Spatial data provider component")]
     public SpatialDataProvider spatialDataProvider;
 
     [Header("Settings")]
-    [Tooltip("位置同期を有効化")]
+    [Tooltip("位置同期を有効にするか")]
     public bool enablePositionSync = true;
 
+    [Tooltip("カメラの固定高度オフセット（メートル）")]
+    public float fixedHeightOffset = 1.7f;
+
     [Header("Debug")]
-    [Tooltip("同期ログを表示")]
+    [Tooltip("同期ログを表示するか")]
     public bool showSyncLog = false;
 
     private bool hasLoggedFirstSync = false;
+    private bool hasSetOrigin = false;
+    private Camera mainCamera;
+
+    // 外部から現在の地面からの高度を取得するための公開プロパティ
+    public float CurrentGroundHeight => spatialDataProvider != null
+        ? spatialDataProvider.CurrentSpatialInfo.地面からの高度
+        : -1f;
+
+    void Start()
+    {
+        mainCamera = Camera.main;
+        if (mainCamera == null)
+        {
+            Debug.LogError("ARCesiumCoordinator: Main camera not found");
+        }
+    }
 
     void Update()
     {
@@ -33,7 +61,7 @@ public class ARCesiumCoordinator : MonoBehaviour
     }
 
     /// <summary>
-    /// Synchronizes Cesium georeference with AR geospatial pose
+    /// ARのGeospatial PoseとCesium georeferenceを同期
     /// </summary>
     private void SynchronizePosition()
     {
@@ -49,38 +77,127 @@ public class ARCesiumCoordinator : MonoBehaviour
             return;
         }
 
-        SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
-
-        // Only sync when aligned and accuracy is acceptable
-        if (!info.IsAligned)
+        if (mainCamera == null)
         {
             return;
         }
 
-        // Update Cesium georeference
-        cesiumGeoreference.latitude = info.緯度;
-        cesiumGeoreference.longitude = info.経度;
-        cesiumGeoreference.height = info.高度;
+        SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
 
-        // Log first successful sync
+        // デバッグ: アライメント状態を常に表示
+        if (showSyncLog && Time.frameCount % 60 == 0)
+        {
+            Debug.Log($"IsAligned: {info.IsAligned}, hasSetOrigin: {hasSetOrigin}");
+            Debug.Log($"SpatialInfo 緯度経度高度: ({info.緯度:F6}, {info.経度:F6}, {info.高度:F2}m)");
+        }
+
+        // アライメント済みで精度が十分な場合のみ同期
+        // 一度原点を設定したら（hasSetOrigin == true）、再設定は行わない
+        // ※AR空間を歩き回る場合、Georeferenceを毎フレーム動かすと位置ズレの原因になるため
+        if (!info.IsAligned || hasSetOrigin)
+        {
+            if (!hasSetOrigin && showSyncLog && Time.frameCount % 60 == 0)
+            {
+                Debug.LogWarning("アライメント未完了のため同期をスキップ");
+            }
+            return;
+        }
+
+        // --- 初回同期処理 ---
+
+        // 緯度経度が有効な値かチェック（0,0 は無効）
+        if (info.緯度 == 0.0 && info.経度 == 0.0)
+        {
+            if (showSyncLog && Time.frameCount % 60 == 0)
+            {
+                Debug.LogWarning("緯度経度がまだ取得できていません。次のフレームで再試行...");
+            }
+            return; // 原点設定をスキップ、次のフレームで再試行
+        }
+
+        Debug.Log($"<color=magenta>=== 原点設定開始 ===</color>");
+        Debug.Log($"設定する緯度経度高度: ({info.緯度:F6}, {info.経度:F6}, {info.高度:F2}m)");
+
+        // 高度を計算
+        double finalHeight;
+        if (info.地面からの高度 >= 0)
+        {
+            float terrainElevation = (float)info.高度 - info.地面からの高度;
+            finalHeight = terrainElevation + fixedHeightOffset;
+
+            if (showSyncLog)
+            {
+                Debug.Log($"地面補正あり: GPS高度={info.高度:F2}m, 地面からの高度={info.地面からの高度:F2}m");
+                Debug.Log($"地形標高={terrainElevation:F2}m, 最終高度={finalHeight:F2}m");
+            }
+        }
+        else
+        {
+            finalHeight = info.高度;
+
+            if (showSyncLog)
+            {
+                Debug.LogWarning($"地面補正なし: GPS高度={info.高度:F2}m を使用");
+            }
+        }
+
+        // 1. 位置の設定: CesiumGeoreference の原点を現在地に設定
+        // これにより、Unityの原点(0,0,0)が地球上のこの緯度経度になります
+        cesiumGeoreference.SetOriginLongitudeLatitudeHeight(info.経度, info.緯度, finalHeight);
+
+        Debug.Log($"SetOrigin実行後の値: ({cesiumGeoreference.latitude:F6}, {cesiumGeoreference.longitude:F6}, {cesiumGeoreference.height:F2}m)");
+
+        // 2. 方位の補正: カメラの回転と現実の方位の「差分」を適用する
+        // ARカメラがUnity空間で向いている方向(Virtual)と、現実の北(True)とのズレを解消します。
+
+        // A. 現実の方位（真北基準 0-360度）
+        float trueHeading = info.方位角;
+
+        // B. Unity空間でのカメラの見かけの方位（Y軸回転）
+        // カメラのForwardベクトルを水平面に投影して計算
+        Vector3 cameraForwardFlat = mainCamera.transform.forward;
+        cameraForwardFlat.y = 0;
+        if (cameraForwardFlat.sqrMagnitude < 0.001f) cameraForwardFlat = Vector3.forward; // 真上/真下対策
+        float virtualHeading = Quaternion.LookRotation(cameraForwardFlat, Vector3.up).eulerAngles.y;
+
+        // C. 補正角度の計算: -(現実の方位 - Unityでの見かけの方位)
+        // これにより「Unityの北(Z軸)」が「現実の北」と一致するように世界を回転させます
+        float headingCorrection = -(trueHeading - virtualHeading);
+
+        cesiumGeoreference.transform.rotation = Quaternion.Euler(0, headingCorrection, 0);
+
+        Debug.Log($"Georeference回転を設定: 補正角 {headingCorrection:F2}度 (True:{trueHeading:F2} - Virtual:{virtualHeading:F2})");
+
+        hasSetOrigin = true;
+
+        if (showSyncLog)
+        {
+            Debug.Log($"原点位置: ({info.緯度:F6}, {info.経度:F6}, {cesiumGeoreference.height:F2}m)");
+        }
+
+        // 初回同期成功をログ
         if (!hasLoggedFirstSync && showSyncLog)
         {
             hasLoggedFirstSync = true;
-            Debug.Log($"<color=cyan>ARCesiumCoordinator: First position sync complete</color>");
-            Debug.Log($"Cesium Position: ({info.緯度:F6}, {info.経度:F6}, {info.高度:F2}m)");
+            Debug.Log($"<color=cyan>ARCesiumCoordinator: 同期完了</color>");
         }
+
+        // ※注意: 以前のコードにあった「毎フレーム Georeference をカメラ位置に追従させる処理」は削除しました。
+        // 原点を固定しないと、自分が歩いても景色がついてきてしまう(Treadmill効果)ためです。
+        // SetOriginLongitudeLatitudeHeight を行った時点で、Unityの原点は地球上の正しい位置に固定されています。
     }
 
     /// <summary>
-    /// Manually trigger position sync (for external use)
+    /// 位置同期を手動でトリガー（外部使用向け）
     /// </summary>
     public void ForceSync()
     {
+        hasSetOrigin = false; // 強制再同期のためにフラグをリセット
         SynchronizePosition();
     }
 
     /// <summary>
-    /// Gets current synchronization status
+    /// 現在の同期状態を取得
     /// </summary>
     public bool IsSynced()
     {
@@ -89,6 +206,6 @@ public class ARCesiumCoordinator : MonoBehaviour
             return false;
         }
 
-        return spatialDataProvider.IsAligned;
+        return spatialDataProvider.IsAligned && hasSetOrigin;
     }
 }

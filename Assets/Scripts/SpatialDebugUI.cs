@@ -4,7 +4,6 @@ using Google.XR.ARCoreExtensions;
 
 /// <summary>
 /// デバッグUIの表示管理
-/// Manages debug UI display and formatting
 /// </summary>
 public class SpatialDebugUI : MonoBehaviour
 {
@@ -22,7 +21,7 @@ public class SpatialDebugUI : MonoBehaviour
     }
 
     /// <summary>
-    /// Updates the debug UI with current spatial information
+    /// 現在の空間情報でデバッグUIを更新
     /// </summary>
     private void UpdateDisplay()
     {
@@ -39,27 +38,27 @@ public class SpatialDebugUI : MonoBehaviour
 
         SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
 
-        // Format and display
+        // フォーマットして表示
         debugInfoText.text = FormatSpatialInfo(info);
     }
 
     /// <summary>
-    /// Formats SpatialInfo into Japanese debug string
+    /// SpatialInfoを日本語デバッグ文字列にフォーマット
     /// </summary>
     private string FormatSpatialInfo(SpatialInfo info)
     {
         string stateText = GetEarthStateText(info.EarthState);
 
-        // If not enabled or no valid data, show minimal info
+        // 有効でない、または有効なデータがない場合は最小限の情報を表示
         if (info.EarthState != EarthState.Enabled)
         {
             return $"Geospatial API 状態: {stateText}\n位置情報を取得中...";
         }
 
-        // Alignment indicator
-        string alignedText = info.IsAligned ? "✓" : "×";
+        // アライメントインジケーター
+        string alignedText = info.IsAligned ? "O" : "X";
 
-        // Format distance measurements
+        // 距離計測のフォーマット
         string sDistanceText = info.ソフトウェア距離 >= 0
             ? $"{info.ソフトウェア距離:F1}m"
             : "---";
@@ -72,7 +71,7 @@ public class SpatialDebugUI : MonoBehaviour
             ? $"(地上{info.地面からの高度:F1}m)"
             : "";
 
-        // Build complete debug string
+        // 完全なデバッグ文字列を構築
         return
             $"Geospatial API 状態: {stateText} {alignedText}\n\n" +
             $"緯度, 経度, 高度: {info.緯度:F6}, {info.経度:F6}, {info.高度:F1}m {groundHeightText}\n" +
@@ -83,7 +82,7 @@ public class SpatialDebugUI : MonoBehaviour
     }
 
     /// <summary>
-    /// Translates EarthState enum to Japanese text
+    /// EarthState列挙型を日本語テキストに変換
     /// </summary>
     private string GetEarthStateText(EarthState state)
     {

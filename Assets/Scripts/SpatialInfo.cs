@@ -3,40 +3,38 @@ using Google.XR.ARCoreExtensions;
 
 /// <summary>
 /// 空間情報データ構造
-/// Geospatial pose data, measurements, and accuracy metrics
 /// </summary>
 public struct SpatialInfo
 {
-    // 位置情報 (Position Data)
-    public double 緯度 { get; }          // Latitude
-    public double 経度 { get; }          // Longitude
-    public double 高度 { get; }          // Altitude (ellipsoidal height)
+    // 位置情報
+    public double 緯度 { get; }          // 緯度（度）
+    public double 経度 { get; }          // 経度（度）
+    public double 高度 { get; }          // 楕円体高（メートル）
 
-    // 姿勢情報 (Orientation Data)
-    public float 方位角 { get; }         // Heading (degrees, 0-360)
-    public float 仰角 { get; }           // Pitch (degrees, -180 to 180)
+    // 姿勢情報
+    public float 方位角 { get; }         // 方位角（度、0-360、0=北）
+    public float 仰角 { get; }           // 仰角（度、-180~180）
 
-    // 推定精度 (Estimated Accuracy)
+    // 推定精度
     public AccuracyInfo 推定精度 { get; }
 
-    // 距離計測 (Distance Measurements)
-    public float ハードウェア距離 { get; }  // Hardware distance (AR raycast)
-    public float ソフトウェア距離 { get; }  // Software distance (Physics raycast)
-    public float 地面からの高度 { get; }    // Ground height (downward raycast)
+    // 距離計測
+    public float ハードウェア距離 { get; }  // H距離: ARレイキャストによる実世界の距離
+    public float ソフトウェア距離 { get; }  // S距離: Physics.Raycastによる3Dモデルまでの距離
+    public float 地面からの高度 { get; }    // 地面からの高度（下向きレイキャスト）
 
-    // 状態情報 (State Information)
+    // 状態情報
     public bool IsAligned { get; }
     public EarthState EarthState { get; }
 
     /// <summary>
     /// 精度情報のネスト構造体
-    /// Nested struct for accuracy metrics
     /// </summary>
     public struct AccuracyInfo
     {
-        public float 水平 { get; }       // Horizontal accuracy (meters)
-        public float 垂直 { get; }       // Vertical accuracy (meters)
-        public float 方位 { get; }       // Orientation accuracy (degrees)
+        public float 水平 { get; }       // 水平精度（メートル）
+        public float 垂直 { get; }       // 垂直精度（メートル）
+        public float 方位 { get; }       // 方位精度（度）
 
         public AccuracyInfo(float horizontal, float vertical, float orientation)
         {
@@ -47,7 +45,7 @@ public struct SpatialInfo
     }
 
     /// <summary>
-    /// Constructor
+    /// コンストラクタ
     /// </summary>
     public SpatialInfo(
         double latitude,
@@ -76,7 +74,7 @@ public struct SpatialInfo
     }
 
     /// <summary>
-    /// Factory method for invalid/unavailable data
+    /// 無効/利用不可データを作成するファクトリーメソッド
     /// </summary>
     public static SpatialInfo CreateUnavailable(EarthState state)
     {
