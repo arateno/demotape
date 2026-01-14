@@ -18,9 +18,6 @@ public class CesiumTransparencyController : MonoBehaviour
     [Range(0.5f, 5.0f)]
     public float updateInterval = 1.0f;
 
-    [Header("Filter")]
-    [Tooltip("CesiumDirectionIndicatorを除外")]
-    public bool excludeDirectionIndicator = true;
 
     [Header("Debug")]
     [Tooltip("デバッグログを表示")]
@@ -69,12 +66,6 @@ public class CesiumTransparencyController : MonoBehaviour
 
         foreach (Renderer renderer in renderers)
         {
-            // CesiumDirectionIndicatorを除外
-            if (excludeDirectionIndicator && renderer.GetComponentInParent<CesiumDirectionIndicator>() != null)
-            {
-                continue;
-            }
-
             // 新しいレンダラーのみ処理
             bool isNew = !processedRenderers.Contains(renderer);
             if (isNew)

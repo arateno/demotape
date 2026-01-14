@@ -190,8 +190,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
-  m_fontColor: {r: 1, g: 1, b: 1, a: 1}
+    rgba: 4280418123
+  m_fontColor: {r: 0.29411766, g: 1, b: 0.12941177, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -273,6 +273,7 @@ MonoBehaviour:
   debugInfoText: {fileID: 174105351}
   spatialDataProvider: {fileID: 1442491083}
   arCesiumCoordinator: {fileID: 1854028170}
+  commentInputManager: {fileID: 1709848987}
   enableTextBackground: 1
   backgroundColor: {r: 0, g: 0, b: 0, a: 0.7}
 --- !u!1 &191634982
@@ -1585,7 +1586,6 @@ GameObject:
   - component: {fileID: 1709848986}
   - component: {fileID: 1709848989}
   - component: {fileID: 1709848987}
-  - component: {fileID: 1709848990}
   m_Layer: 5
   m_Name: CommentInputPanel
   m_TagString: Untagged
@@ -1626,6 +1626,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   inputField: {fileID: 1520034706}
+  spatialDataProvider: {fileID: 1442491083}
+  arCesiumCoordinator: {fileID: 1854028170}
   showDebugLog: 1
 --- !u!222 &1709848989
 CanvasRenderer:
@@ -1635,19 +1637,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1709848985}
   m_CullTransparentMesh: 1
---- !u!114 &1709848990
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1709848985}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 96ad55c0c9f2043169f7babc1cf73fdf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  inputField: {fileID: 1520034706}
 --- !u!1 &1740566793
 GameObject:
   m_ObjectHideFlags: 0
@@ -1735,7 +1724,6 @@ GameObject:
   - component: {fileID: 1854028167}
   - component: {fileID: 1854028170}
   - component: {fileID: 1854028171}
-  - component: {fileID: 1854028172}
   m_Layer: 0
   m_Name: CesiumGeoreference
   m_TagString: Untagged
@@ -1830,24 +1818,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   showModels: 1
   showDebugLog: 0
---- !u!114 &1854028172
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1854028166}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b7f923cab63894cc4b3b63b0a961334e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  showIndicators: 1
-  arrowLength: 10
-  arrowWidth: 0.1
-  northColor: {r: 1, g: 0, b: 0, a: 1}
-  eastColor: {r: 0, g: 1, b: 0, a: 1}
-  upColor: {r: 0, g: 0, b: 1, a: 1}
 --- !u!1 &1872056592
 GameObject:
   m_ObjectHideFlags: 0

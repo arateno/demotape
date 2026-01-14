@@ -18,6 +18,9 @@ public class SpatialDebugUI : MonoBehaviour
     [Tooltip("AR-Cesium連携コーディネーター（オプション）")]
     public ARCesiumCoordinator arCesiumCoordinator;
 
+    [Tooltip("コメント入力マネージャー（キーボード状態の監視用）")]
+    public CommentInputManager commentInputManager;
+
     [Header("Background Settings")]
     [Tooltip("文字背景を有効にする")]
     public bool enableTextBackground = true;
@@ -36,6 +39,12 @@ public class SpatialDebugUI : MonoBehaviour
     private void UpdateDisplay()
     {
         if (debugInfoText == null)
+        {
+            return;
+        }
+
+        // キーボードが開いている場合は更新をスキップ
+        if (commentInputManager != null && commentInputManager.IsKeyboardOpen)
         {
             return;
         }

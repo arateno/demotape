@@ -10,9 +10,32 @@ public class CommentInputManager : MonoBehaviour
     [Tooltip("TextMeshPro InputFieldコンポーネント")]
     public TMP_InputField inputField;
 
+    [Header("Data Source")]
+    [Tooltip("空間データプロバイダー")]
+    public SpatialDataProvider spatialDataProvider;
+
+    [Tooltip("AR-Cesium連携コーディネーター（オプション）")]
+    public ARCesiumCoordinator arCesiumCoordinator;
+
     [Header("Settings")]
     [Tooltip("デバッグログを表示")]
     public bool showDebugLog = true;
+
+    // キーボード状態
+    private bool isKeyboardOpen = false;
+
+    // コメント投稿時の位置情報スナップショット
+    private CommentSnapshot currentSnapshot;
+
+    /// <summary>
+    /// キーボードが開いているかどうか（外部から参照可能）
+    /// </summary>
+    public bool IsKeyboardOpen => isKeyboardOpen;
+
+    /// <summary>
+    /// 現在のスナップショット（外部から参照可能）
+    /// </summary>
+    public CommentSnapshot CurrentSnapshot => currentSnapshot;
 
     void Start()
     {
@@ -46,13 +69,16 @@ public class CommentInputManager : MonoBehaviour
     /// </summary>
     private void OnInputFieldSelected(string text)
     {
+        isKeyboardOpen = true;
+
+        // 現在の位置情報をスナップショットとして保存
+        CaptureSnapshot();
+
         if (showDebugLog)
         {
-            Debug.Log("CommentInputManager: InputField selected");
+            Debug.Log("CommentInputManager: InputField selected, keyboard opened");
+            Debug.Log(currentSnapshot.ToString());
         }
-
-        // モバイル端末では自動的にキーボードが表示される
-        // 追加の処理が必要な場合はここに記述
     }
 
     /// <summary>
@@ -60,9 +86,11 @@ public class CommentInputManager : MonoBehaviour
     /// </summary>
     private void OnInputFieldDeselected(string text)
     {
+        isKeyboardOpen = false;
+
         if (showDebugLog)
         {
-            Debug.Log("CommentInputManager: InputField deselected");
+            Debug.Log("CommentInputManager: InputField deselected, keyboard closed");
         }
     }
 
@@ -71,15 +99,17 @@ public class CommentInputManager : MonoBehaviour
     /// </summary>
     private void OnInputFieldEndEdit(string text)
     {
-        if (showDebugLog)
-        {
-            Debug.Log($"CommentInputManager: Input end edit: '{text}'");
-        }
+        Debug.Log($"<color=magenta>CommentInputManager: OnInputFieldEndEdit called with text: '{text}'</color>");
 
         // 入力されたテキストを処理
         if (!string.IsNullOrWhiteSpace(text))
         {
+            Debug.Log("<color=magenta>Text is not empty, processing comment...</color>");
             ProcessComment(text);
+        }
+        else
+        {
+            Debug.LogWarning("<color=orange>Text is empty or whitespace, skipping ProcessComment</color>");
         }
     }
 
@@ -96,10 +126,27 @@ public class CommentInputManager : MonoBehaviour
     /// </summary>
     private void ProcessComment(string comment)
     {
-        Debug.Log($"<color=cyan>コメント送信: {comment}</color>");
+        // スナップショットが無効な場合は処理をスキップ
+        if (!currentSnapshot.IsValid)
+        {
+            Debug.LogWarning("CommentInputManager: スナップショットが無効です。位置情報が取得できていません。");
+            ClearInput();
+            return;
+        }
 
-        // TODO: ここにコメント送信のロジックを実装
-        // 例: サーバーに送信、ローカルに保存、など
+        // DB送信用のデータオブジェクトを作成
+        CommentData commentData = new CommentData(comment, currentSnapshot);
+
+        // JSON形式でログ出力（DB送信時の形式）
+        Debug.Log($"<color=cyan>=== コメント投稿データ ===</color>");
+        Debug.Log($"<color=cyan>{commentData.ToFormattedString()}</color>");
+        Debug.Log($"<color=yellow>JSON:</color>\n{commentData.ToJson()}");
+
+        // TODO: ここにDB送信のロジックを実装
+        // 例:
+        // await SendToDatabase(commentData);
+        // または
+        // SaveToLocalStorage(commentData);
 
         // 入力フィールドをクリア
         ClearInput();
@@ -125,5 +172,58 @@ public class CommentInputManager : MonoBehaviour
         {
             inputField.ActivateInputField();
         }
+    }
+
+    /// <summary>
+    /// 現在の位置情報をスナップショットとして保存
+    /// </summary>
+    private void CaptureSnapshot()
+    {
+        if (spatialDataProvider == null)
+        {
+            Debug.LogWarning("CommentInputManager: spatialDataProvider is null");
+            currentSnapshot = CommentSnapshot.CreateInvalid();
+            return;
+        }
+
+        SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
+
+        // Geospatial APIが有効でない場合も警告だけ出して、データがあれば保存
+        if (info.EarthState != Google.XR.ARCoreExtensions.EarthState.Enabled)
+        {
+            Debug.LogWarning($"CommentInputManager: Geospatial API状態: {info.EarthState}（データは保存します）");
+        }
+
+        // 緯度経度が0,0の場合は無効とみなす
+        if (info.緯度 == 0.0 && info.経度 == 0.0)
+        {
+            Debug.LogWarning("CommentInputManager: 位置情報が取得できていません（緯度経度が0,0）");
+            currentSnapshot = CommentSnapshot.CreateInvalid();
+            return;
+        }
+
+        // 投射距離の計算: H距離が有効で5m以下ならH、そうでなければS
+        float projectionDistance = -1f;
+
+        if (info.ハードウェア距離 >= 0 && info.ハードウェア距離 <= 5f)
+        {
+            projectionDistance = info.ハードウェア距離;
+        }
+        else if (info.ソフトウェア距離 >= 0)
+        {
+            projectionDistance = info.ソフトウェア距離;
+        }
+
+        // スナップショットを作成
+        currentSnapshot = new CommentSnapshot(
+            info.緯度,
+            info.経度,
+            info.高度,
+            info.方位角,
+            info.仰角,
+            projectionDistance
+        );
+
+        Debug.Log($"<color=green>スナップショット保存成功: ({info.緯度:F6}, {info.経度:F6})</color>");
     }
 }
