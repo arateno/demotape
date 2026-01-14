@@ -85,8 +85,29 @@ public class SpatialDebugUI : MonoBehaviour
             ? $"{info.ハードウェア距離:F1}m"
             : "---";
 
-        // Cesium Terrain高度と地上高
-        string cesiumTerrainInfo = "";
+        // 投射距離のロジック: H距離が有効で5m以下ならH、そうでなければS、どちらも無効なら非表示
+        string projectionDistanceInfo = "";
+        float projectionDistance = -1f;
+
+        if (info.ハードウェア距離 >= 0 && info.ハードウェア距離 <= 5f)
+        {
+            // H距離が5m以下の場合
+            projectionDistance = info.ハードウェア距離;
+        }
+        else if (info.ソフトウェア距離 >= 0)
+        {
+            // それ以外でS距離が有効な場合
+            projectionDistance = info.ソフトウェア距離;
+        }
+
+        if (projectionDistance >= 0 || info.ハードウェア距離 >= 0 || info.ソフトウェア距離 >= 0)
+        {
+            string projectionText = projectionDistance >= 0 ? $"{projectionDistance:F1}m" : "---";
+            projectionDistanceInfo = $"投射距離: {projectionText} (H: {hDistanceText}, S: {sDistanceText})\n\n";
+        }
+
+        // Cesium地上高（Terrain）
+        string cesiumGroundHeightInfo = "";
         if (arCesiumCoordinator != null)
         {
             float terrainHeight = arCesiumCoordinator.CesiumTerrainHeight;
@@ -95,23 +116,22 @@ public class SpatialDebugUI : MonoBehaviour
             string terrainText = terrainHeight >= 0 ? $"{terrainHeight:F1}m" : "---";
             string 地上高Text = 地上高 >= 0 ? $"{地上高:F1}m" : "---";
 
-            cesiumTerrainInfo = $"\n\nCesium Terrain地面: {terrainText}\nCesium地上高: {地上高Text}";
+            cesiumGroundHeightInfo = $"Cesium地上高: {地上高Text} (Terrain: {terrainText})\n";
         }
 
         // 実測地上高
         string 実測地上高Text = info.実測地上高 >= 0 ? $"{info.実測地上高:F1}m" : "---";
-        string 実測地上高Info = $"\n実測地上高: {実測地上高Text}";
 
         // 完全なデバッグ文字列を構築
         return
-            $"Geospatial API 状態: {stateText} {alignedText}\n\n" +
-            $"緯度, 経度, 高度: {info.緯度:F6}, {info.経度:F6}, {info.高度:F1}m\n" +
-            $"方位角, 仰角: {info.方位角:F1}°, {info.仰角:F1}°\n" +
-            $"推定誤差: 水平{info.推定精度.水平:F1}m, 垂直{info.推定精度.垂直:F1}m, 方位角{info.推定精度.方位:F1}°\n\n" +
-            $"H距離: {hDistanceText}\n" +
-            $"S距離: {sDistanceText}" +
-            cesiumTerrainInfo +
-            実測地上高Info;
+            $"緯度, 経度: {info.緯度:F6}, {info.経度:F6}\n" +
+            $"高度: {info.高度:F1}m\n" +
+            $"方位角, 仰角: {info.方位角:F1}°, {info.仰角:F1}°\n\n" +
+            $"Geospatial API状態: {stateText}{alignedText}\n" +
+            $"推定誤差: 水平{info.推定精度.水平:F1}m, 垂直{info.推定精度.垂直:F1}m, 方位{info.推定精度.方位:F1}°\n\n" +
+            projectionDistanceInfo +
+            cesiumGroundHeightInfo +
+            $"実測地上高: {実測地上高Text}";
     }
 
     /// <summary>
