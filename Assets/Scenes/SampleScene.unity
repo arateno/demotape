@@ -272,6 +272,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   debugInfoText: {fileID: 174105351}
   spatialDataProvider: {fileID: 1442491083}
+  arCesiumCoordinator: {fileID: 1854028170}
+  enableTextBackground: 1
+  backgroundColor: {r: 0, g: 0, b: 0, a: 0.7}
 --- !u!1 &191634982
 GameObject:
   m_ObjectHideFlags: 0
@@ -1375,6 +1378,7 @@ MonoBehaviour:
   enablePositionSync: 1
   fixedHeightOffset: 1.7
   showSyncLog: 1
+  terrainHeightUpdateInterval: 2
 --- !u!114 &1854028171
 MonoBehaviour:
   m_ObjectHideFlags: 0

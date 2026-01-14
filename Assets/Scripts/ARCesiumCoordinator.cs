@@ -34,14 +34,39 @@ public class ARCesiumCoordinator : MonoBehaviour
     [Tooltip("同期ログを表示するか")]
     public bool showSyncLog = false;
 
+    [Header("Cesium Terrain Height")]
+    [Tooltip("Cesium Terrainから高度を取得する間隔（秒）")]
+    public float terrainHeightUpdateInterval = 2.0f;
+
     private bool hasLoggedFirstSync = false;
     private bool hasSetOrigin = false;
     private Camera mainCamera;
+    private float lastTerrainHeightUpdate = 0f;
+    private float cachedTerrainHeight = -1f;
+    private bool isTerrainHeightLoading = false;
 
-    // 外部から現在の地面からの高度を取得するための公開プロパティ
-    public float CurrentGroundHeight => spatialDataProvider != null
-        ? spatialDataProvider.CurrentSpatialInfo.地面からの高度
-        : -1f;
+    // Cesium Terrainの地面高度を取得（外部公開用）
+    public float CesiumTerrainHeight => cachedTerrainHeight;
+
+    // 地上高（GPS高度 - Cesium Terrain高度）
+    public float 地上高
+    {
+        get
+        {
+            if (spatialDataProvider == null || cachedTerrainHeight < 0f)
+            {
+                return -1f;
+            }
+
+            SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
+            if (!info.IsAligned)
+            {
+                return -1f;
+            }
+
+            return (float)info.高度 - cachedTerrainHeight;
+        }
+    }
 
     void Start()
     {
@@ -58,6 +83,84 @@ public class ARCesiumCoordinator : MonoBehaviour
         {
             SynchronizePosition();
         }
+
+        // 定期的にCesium Terrainから地面高度を取得
+        if (hasSetOrigin && !isTerrainHeightLoading &&
+            Time.time - lastTerrainHeightUpdate >= terrainHeightUpdateInterval)
+        {
+            UpdateTerrainHeight();
+        }
+    }
+
+    /// <summary>
+    /// Cesium Terrainから現在位置の地面高度を取得
+    /// </summary>
+    private async void UpdateTerrainHeight()
+    {
+        if (spatialDataProvider == null || cesiumGeoreference == null)
+        {
+            return;
+        }
+
+        SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
+        if (!info.IsAligned)
+        {
+            return;
+        }
+
+        isTerrainHeightLoading = true;
+        lastTerrainHeightUpdate = Time.time;
+
+        try
+        {
+            float terrainHeight = await GetTerrainHeightAsync(info.経度, info.緯度);
+            cachedTerrainHeight = terrainHeight;
+
+            if (showSyncLog)
+            {
+                Debug.Log($"Cesium Terrain高度更新: {terrainHeight:F2}m, 地上高: {地上高:F2}m");
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning($"Cesium Terrain高度取得エラー: {e.Message}");
+            cachedTerrainHeight = -1f;
+        }
+        finally
+        {
+            isTerrainHeightLoading = false;
+        }
+    }
+
+    /// <summary>
+    /// Cesium World Terrainから指定位置の地面高度を取得（非同期）
+    /// </summary>
+    private async System.Threading.Tasks.Task<float> GetTerrainHeightAsync(double longitude, double latitude)
+    {
+        if (cesiumGeoreference == null)
+        {
+            return -1f;
+        }
+
+        // Cesium3DTilesetを探す（World Terrain）
+        Cesium3DTileset tileset = cesiumGeoreference.GetComponentInChildren<Cesium3DTileset>();
+        if (tileset == null)
+        {
+            return -1f;
+        }
+
+        // 地面高度をサンプリング
+        Unity.Mathematics.double3 position = new Unity.Mathematics.double3(longitude, latitude, 0);
+        CesiumSampleHeightResult result = await tileset.SampleHeightMostDetailed(position);
+
+        if (result.sampleSuccess != null && result.sampleSuccess.Length > 0 &&
+            result.sampleSuccess[0] && result.longitudeLatitudeHeightPositions.Length > 0)
+        {
+            double terrainHeight = result.longitudeLatitudeHeightPositions[0].z;
+            return (float)terrainHeight;
+        }
+
+        return -1f;
     }
 
     /// <summary>

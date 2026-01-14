@@ -137,6 +137,9 @@ public class SpatialDataProvider : MonoBehaviour
         float heading = pose.EunRotation.eulerAngles.y;
         float pitch = GetCameraPitch();
 
+        // 実測地上高を計算（端末が下向き60度以上でH距離が有効な場合）
+        float measuredGroundHeight = CalculateMeasuredGroundHeight(pitch, hardwareDistance);
+
         // 精度情報を構築
         var accuracyInfo = new SpatialInfo.AccuracyInfo(
             (float)pose.HorizontalAccuracy,
@@ -155,6 +158,7 @@ public class SpatialDataProvider : MonoBehaviour
             hardwareDistance,
             softwareDistance,
             groundHeight,
+            measuredGroundHeight,
             isAligned && meetsAccuracyThreshold,
             earthState
         );
@@ -250,5 +254,35 @@ public class SpatialDataProvider : MonoBehaviour
         }
 
         return pitch;
+    }
+
+    /// <summary>
+    /// 実測地上高を計算（端末が下向き45度以上の時、H距離から地面までの距離を計算）
+    /// </summary>
+    private float CalculateMeasuredGroundHeight(float pitch, float hardwareDistance)
+    {
+        // デバッグログ
+        if (showDebugLog && Time.frameCount % 60 == 0)
+        {
+            Debug.Log($"実測地上高計算: pitch={pitch:F1}°, H距離={hardwareDistance:F2}m");
+        }
+
+        // 条件チェック: 端末が下向き45度以上 かつ H距離が有効
+        if (pitch >= 45f && hardwareDistance > 0f)
+        {
+            // 三角関数で垂直距離を計算
+            // 垂直距離 = H距離 × sin(仰角)
+            float angleRad = pitch * Mathf.Deg2Rad;
+            float verticalDistance = hardwareDistance * Mathf.Sin(angleRad);
+
+            if (showDebugLog && Time.frameCount % 60 == 0)
+            {
+                Debug.Log($"実測地上高計算成功: {verticalDistance:F2}m (角度={pitch:F1}°)");
+            }
+
+            return verticalDistance;
+        }
+
+        return -1f; // 条件を満たさない場合は無効値
     }
 }

@@ -22,6 +22,7 @@ public struct SpatialInfo
     public float ハードウェア距離 { get; }  // H距離: ARレイキャストによる実世界の距離
     public float ソフトウェア距離 { get; }  // S距離: Physics.Raycastによる3Dモデルまでの距離
     public float 地面からの高度 { get; }    // 地面からの高度（下向きレイキャスト）
+    public float 実測地上高 { get; }        // 実測地上高: H距離と仰角から計算した地面までの距離
 
     // 状態情報
     public bool IsAligned { get; }
@@ -57,6 +58,7 @@ public struct SpatialInfo
         float hardwareDistance,
         float softwareDistance,
         float groundHeight,
+        float measuredGroundHeight,
         bool isAligned,
         EarthState earthState)
     {
@@ -69,6 +71,7 @@ public struct SpatialInfo
         ハードウェア距離 = hardwareDistance;
         ソフトウェア距離 = softwareDistance;
         地面からの高度 = groundHeight;
+        実測地上高 = measuredGroundHeight;
         IsAligned = isAligned;
         EarthState = earthState;
     }
@@ -82,7 +85,7 @@ public struct SpatialInfo
             0.0, 0.0, 0.0,
             0f, 0f,
             new AccuracyInfo(float.MaxValue, float.MaxValue, float.MaxValue),
-            -1f, -1f, -1f,
+            -1f, -1f, -1f, -1f,
             false,
             state
         );
