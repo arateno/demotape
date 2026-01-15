@@ -20,6 +20,9 @@ public class ARCesiumCoordinator : MonoBehaviour
     [Tooltip("Cesium georeference component")]
     public CesiumGeoreference cesiumGeoreference;
 
+    [Tooltip("Cesium World Terrain tileset (for height sampling)")]
+    public Cesium3DTileset worldTerrainTileset;
+
     [Tooltip("Spatial data provider component")]
     public SpatialDataProvider spatialDataProvider;
 
@@ -59,10 +62,9 @@ public class ARCesiumCoordinator : MonoBehaviour
             }
 
             SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
-            if (!info.IsAligned)
-            {
-                return -1f;
-            }
+
+            // IsAlignedのチェックを削除: GPS高度とTerrain高度があれば計算可能
+            // GPS精度が低くても、データがあれば参考値として表示する
 
             return (float)info.高度 - cachedTerrainHeight;
         }
@@ -85,7 +87,8 @@ public class ARCesiumCoordinator : MonoBehaviour
         }
 
         // 定期的にCesium Terrainから地面高度を取得
-        if (hasSetOrigin && !isTerrainHeightLoading &&
+        // hasSetOriginの条件を削除: 原点設定前でもTerrain高度を取得できるようにする
+        if (!isTerrainHeightLoading &&
             Time.time - lastTerrainHeightUpdate >= terrainHeightUpdateInterval)
         {
             UpdateTerrainHeight();
@@ -99,14 +102,20 @@ public class ARCesiumCoordinator : MonoBehaviour
     {
         if (spatialDataProvider == null || cesiumGeoreference == null)
         {
+            Debug.LogWarning("UpdateTerrainHeight: spatialDataProvider または cesiumGeoreference が null");
             return;
         }
 
         SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
-        if (!info.IsAligned)
+
+        // 緯度経度が0,0の場合はスキップ
+        if (info.緯度 == 0.0 && info.経度 == 0.0)
         {
+            Debug.LogWarning("UpdateTerrainHeight: 緯度経度が0,0のためスキップ");
             return;
         }
+
+        Debug.Log($"<color=cyan>UpdateTerrainHeight開始: ({info.緯度:F6}, {info.経度:F6})</color>");
 
         isTerrainHeightLoading = true;
         lastTerrainHeightUpdate = Time.time;
@@ -116,9 +125,13 @@ public class ARCesiumCoordinator : MonoBehaviour
             float terrainHeight = await GetTerrainHeightAsync(info.経度, info.緯度);
             cachedTerrainHeight = terrainHeight;
 
-            if (showSyncLog)
+            if (terrainHeight >= 0)
             {
-                Debug.Log($"Cesium Terrain高度更新: {terrainHeight:F2}m, 地上高: {地上高:F2}m");
+                Debug.Log($"<color=green>✓ Cesium Terrain高度取得成功: {terrainHeight:F2}m, 地上高: {地上高:F2}m</color>");
+            }
+            else
+            {
+                Debug.LogWarning($"Cesium Terrain高度取得失敗: 戻り値 {terrainHeight}");
             }
         }
         catch (System.Exception e)
@@ -137,29 +150,59 @@ public class ARCesiumCoordinator : MonoBehaviour
     /// </summary>
     private async System.Threading.Tasks.Task<float> GetTerrainHeightAsync(double longitude, double latitude)
     {
-        if (cesiumGeoreference == null)
-        {
-            return -1f;
-        }
+        // World Terrain Tilesetが設定されているか確認
+        Cesium3DTileset tileset = worldTerrainTileset;
 
-        // Cesium3DTilesetを探す（World Terrain）
-        Cesium3DTileset tileset = cesiumGeoreference.GetComponentInChildren<Cesium3DTileset>();
+        // 設定されていない場合は自動検索（後方互換性のため）
         if (tileset == null)
         {
+            if (cesiumGeoreference == null)
+            {
+                Debug.LogWarning("GetTerrainHeightAsync: cesiumGeoreference が null");
+                return -1f;
+            }
+
+            tileset = cesiumGeoreference.GetComponentInChildren<Cesium3DTileset>();
+            if (tileset == null)
+            {
+                Debug.LogWarning("GetTerrainHeightAsync: Cesium3DTileset が見つかりません。InspectorでWorld Terrain Tilesetを設定してください。");
+                return -1f;
+            }
+        }
+
+        Debug.Log($"Cesium3DTileset使用: {tileset.name} (Asset ID確認推奨)");
+
+        // 地面高度をサンプリング（タイムアウト付き）
+        Unity.Mathematics.double3 position = new Unity.Mathematics.double3(longitude, latitude, 0);
+
+        Debug.Log($"<color=yellow>SampleHeightMostDetailed呼び出し開始...</color>");
+
+        // タイムアウトを設定（10秒）
+        var sampleTask = tileset.SampleHeightMostDetailed(position);
+        var timeoutTask = System.Threading.Tasks.Task.Delay(10000);
+
+        var completedTask = await System.Threading.Tasks.Task.WhenAny(sampleTask, timeoutTask);
+
+        if (completedTask == timeoutTask)
+        {
+            Debug.LogWarning("SampleHeightMostDetailed: タイムアウト（10秒）- Terrainデータのダウンロード中の可能性があります");
             return -1f;
         }
 
-        // 地面高度をサンプリング
-        Unity.Mathematics.double3 position = new Unity.Mathematics.double3(longitude, latitude, 0);
-        CesiumSampleHeightResult result = await tileset.SampleHeightMostDetailed(position);
+        CesiumSampleHeightResult result = await sampleTask;
+        Debug.Log($"<color=yellow>SampleHeightMostDetailed呼び出し完了</color>");
+
+        Debug.Log($"SampleHeightMostDetailed結果: sampleSuccess.Length={result.sampleSuccess?.Length ?? 0}, positions.Length={result.longitudeLatitudeHeightPositions?.Length ?? 0}");
 
         if (result.sampleSuccess != null && result.sampleSuccess.Length > 0 &&
             result.sampleSuccess[0] && result.longitudeLatitudeHeightPositions.Length > 0)
         {
             double terrainHeight = result.longitudeLatitudeHeightPositions[0].z;
+            Debug.Log($"Terrain高度サンプリング成功: {terrainHeight:F2}m");
             return (float)terrainHeight;
         }
 
+        Debug.LogWarning("SampleHeightMostDetailed: サンプリング失敗");
         return -1f;
     }
 
@@ -310,5 +353,62 @@ public class ARCesiumCoordinator : MonoBehaviour
         }
 
         return spatialDataProvider.IsAligned && hasSetOrigin;
+    }
+
+    /// <summary>
+    /// 実測地上高を使って高度を補正
+    /// </summary>
+    /// <param name="measuredGroundHeight">実測地上高（メートル）</param>
+    /// <returns>補正が成功したかどうか</returns>
+    public bool AdjustHeightWithMeasuredGroundHeight(float measuredGroundHeight)
+    {
+        // 有効性チェック: 原点が未設定
+        if (!hasSetOrigin)
+        {
+            Debug.LogWarning("高度補正失敗: 原点が未設定です");
+            return false;
+        }
+
+        // 有効性チェック: cesiumGeoreferenceがnull
+        if (cesiumGeoreference == null)
+        {
+            Debug.LogWarning("高度補正失敗: CesiumGeoreferenceが見つかりません");
+            return false;
+        }
+
+        // 有効性チェック: Cesium Terrain高度が未取得
+        if (cachedTerrainHeight < 0)
+        {
+            Debug.LogWarning("高度補正失敗: Cesium Terrain高度が未取得です");
+            return false;
+        }
+
+        // 有効性チェック: 実測地上高が無効
+        if (measuredGroundHeight < 0)
+        {
+            Debug.LogWarning("高度補正失敗: 実測地上高が無効です");
+            return false;
+        }
+
+        // 新しい高度を計算
+        double newHeight = cachedTerrainHeight + measuredGroundHeight;
+
+        // 補正前の高度を保存（ログ用）
+        double oldHeight = cesiumGeoreference.height;
+
+        // 高度のみを更新（緯度経度は現在の値を使用）
+        cesiumGeoreference.SetOriginLongitudeLatitudeHeight(
+            cesiumGeoreference.longitude,
+            cesiumGeoreference.latitude,
+            newHeight
+        );
+
+        // 成功ログ
+        Debug.Log($"<color=green>高度補正実行成功!</color>");
+        Debug.Log($"  Cesium Terrain: {cachedTerrainHeight:F2}m");
+        Debug.Log($"  実測地上高: {measuredGroundHeight:F2}m");
+        Debug.Log($"  補正前の高度: {oldHeight:F2}m → 補正後の高度: {newHeight:F2}m");
+
+        return true;
     }
 }

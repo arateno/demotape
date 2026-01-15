@@ -1,11 +1,12 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using TMPro;
 using Google.XR.ARCoreExtensions;
 
 /// <summary>
 /// デバッグUIの表示管理
 /// </summary>
-public class SpatialDebugUI : MonoBehaviour
+public class SpatialDebugUI : MonoBehaviour, IPointerClickHandler
 {
     [Header("UI Components")]
     [Tooltip("デバッグ情報を表示するテキストコンポーネント")]
@@ -94,7 +95,23 @@ public class SpatialDebugUI : MonoBehaviour
         // 有効でない、または有効なデータがない場合は最小限の情報を表示
         if (info.EarthState != EarthState.Enabled)
         {
-            return $"Geospatial API 状態: {stateText}\n位置情報を取得中...";
+            string message = $"Geospatial API 状態: {stateText}\n位置情報を取得中...";
+
+            // Terrainが読み込まれている場合は表示
+            if (arCesiumCoordinator != null)
+            {
+                float terrainHeight = arCesiumCoordinator.CesiumTerrainHeight;
+                float 地上高 = arCesiumCoordinator.地上高;
+
+                if (terrainHeight >= 0)
+                {
+                    string terrainText = $"{terrainHeight:F1}m";
+                    string 地上高Text = 地上高 >= 0 ? $"{地上高:F1}m" : "---";
+                    message += $"\n\nCesium地上高: {地上高Text} (Terrain: {terrainText})";
+                }
+            }
+
+            return message;
         }
 
         // アライメントインジケーター
@@ -146,6 +163,9 @@ public class SpatialDebugUI : MonoBehaviour
         // 実測地上高
         string 実測地上高Text = info.実測地上高 >= 0 ? $"{info.実測地上高:F1}m" : "---";
 
+        // Cesium位置合わせ状態
+        string cesiumAlignedText = info.IsAligned ? "完了" : "未完了";
+
         // 完全なデバッグ文字列を構築
         return
             $"緯度, 経度: {info.緯度:F6}, {info.経度:F6}\n" +
@@ -155,7 +175,8 @@ public class SpatialDebugUI : MonoBehaviour
             $"推定誤差: 水平{info.推定精度.水平:F1}m, 垂直{info.推定精度.垂直:F1}m, 方位{info.推定精度.方位:F1}°\n\n" +
             projectionDistanceInfo +
             cesiumGroundHeightInfo +
-            $"実測地上高: {実測地上高Text}";
+            $"実測地上高: {実測地上高Text}\n" +
+            $"Cesium位置合わせ: {cesiumAlignedText}";
     }
 
     /// <summary>
@@ -194,5 +215,54 @@ public class SpatialDebugUI : MonoBehaviour
     private string ApplyTextBackground(string text)
     {
         return ApplyTextBackground(text, backgroundColor);
+    }
+
+    /// <summary>
+    /// DebugInfoがタップされた時の処理
+    /// </summary>
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        Debug.Log("<color=cyan>DebugInfo タップ検知</color>");
+
+        // spatialDataProviderのチェック
+        if (spatialDataProvider == null)
+        {
+            Debug.LogWarning("SpatialDataProvider が設定されていません");
+            return;
+        }
+
+        // arCesiumCoordinatorのチェック
+        if (arCesiumCoordinator == null)
+        {
+            Debug.LogWarning("ARCesiumCoordinator が設定されていません");
+            return;
+        }
+
+        // 現在の空間情報を取得
+        SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
+
+        // 実測地上高を取得
+        float measuredGroundHeight = info.実測地上高;
+
+        Debug.Log($"実測地上高: {measuredGroundHeight:F2}m");
+
+        // 実測地上高が有効な場合のみ補正を実行
+        if (measuredGroundHeight >= 0)
+        {
+            bool success = arCesiumCoordinator.AdjustHeightWithMeasuredGroundHeight(measuredGroundHeight);
+
+            if (success)
+            {
+                Debug.Log("<color=green>高度補正が完了しました</color>");
+            }
+            else
+            {
+                Debug.LogWarning("高度補正に失敗しました");
+            }
+        }
+        else
+        {
+            Debug.LogWarning("実測地上高が無効です。端末を地面に向けて45度以上傾けてください。");
+        }
     }
 }

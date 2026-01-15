@@ -20,6 +20,9 @@ public class CommentInputManager : MonoBehaviour
     [Tooltip("Firebase Manager")]
     public FirebaseManager firebaseManager;
 
+    [Tooltip("Comment Loader（投稿後の自動リロード用）")]
+    public CommentLoader commentLoader;
+
     [Header("Settings")]
     [Tooltip("デバッグログを表示")]
     public bool showDebugLog = true;
@@ -141,8 +144,15 @@ public class CommentInputManager : MonoBehaviour
         CommentData commentData = new CommentData(comment, currentSnapshot);
 
         // JSON形式でログ出力（DB送信時の形式）
-        Debug.Log($"<color=cyan>=== コメント投稿データ ===</color>");
-        Debug.Log($"<color=cyan>{commentData.ToFormattedString()}</color>");
+        Debug.Log($"<color=cyan>=== [保存時] コメント投稿データ ===</color>");
+        Debug.Log($"<color=cyan>コメント内容: \"{comment}\"</color>");
+        Debug.Log($"<color=cyan>【保存される座標】</color>");
+        Debug.Log($"  緯度: {commentData.latitude:F8}");
+        Debug.Log($"  経度: {commentData.longitude:F8}");
+        Debug.Log($"  高度: {commentData.altitude:F2}m");
+        Debug.Log($"  方位角: {commentData.heading:F2}°");
+        Debug.Log($"  仰角: {commentData.pitch:F2}°");
+        Debug.Log($"  投射距離: {commentData.projectionDistance:F2}m");
         Debug.Log($"<color=yellow>JSON:</color>\n{commentData.ToJson()}");
 
         // Firestoreに保存
@@ -154,6 +164,13 @@ public class CommentInputManager : MonoBehaviour
             if (success)
             {
                 Debug.Log("<color=green>✓ Firestoreに保存完了！</color>");
+
+                // 投稿成功後、すぐにコメントを再読み込み
+                if (commentLoader != null)
+                {
+                    Debug.Log("<color=cyan>投稿後のコメント再読み込みを実行...</color>");
+                    commentLoader.ForceReload();
+                }
             }
             else
             {
