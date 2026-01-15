@@ -28,6 +28,12 @@ public class SpatialDebugUI : MonoBehaviour
     [Tooltip("背景色（半透明推奨）")]
     public Color backgroundColor = new Color(0, 0, 0, 0.7f);
 
+    [Tooltip("キーボード表示中の背景色")]
+    public Color keyboardOpenBackgroundColor = new Color(1f, 0.31f, 0f, 0.7f); // #ff4f00 with alpha
+
+    // 最後に表示したテキスト（キーボード表示中用）
+    private string lastDisplayedText = "";
+
     void Update()
     {
         UpdateDisplay();
@@ -43,9 +49,15 @@ public class SpatialDebugUI : MonoBehaviour
             return;
         }
 
-        // キーボードが開いている場合は更新をスキップ
+        // キーボードが開いている場合は、最後のテキストにオレンジ背景を適用
         if (commentInputManager != null && commentInputManager.IsKeyboardOpen)
         {
+            if (!string.IsNullOrEmpty(lastDisplayedText) && enableTextBackground)
+            {
+                // オレンジ色の背景を適用
+                string frozenText = ApplyTextBackground(lastDisplayedText, keyboardOpenBackgroundColor);
+                debugInfoText.text = frozenText;
+            }
             return;
         }
 
@@ -60,10 +72,13 @@ public class SpatialDebugUI : MonoBehaviour
         // フォーマットして表示
         string formattedText = FormatSpatialInfo(info);
 
-        // 文字背景を適用
+        // 最後のテキストを保存（背景適用前のプレーンテキスト）
+        lastDisplayedText = formattedText;
+
+        // 文字背景を適用（通常色）
         if (enableTextBackground)
         {
-            formattedText = ApplyTextBackground(formattedText);
+            formattedText = ApplyTextBackground(formattedText, backgroundColor);
         }
 
         debugInfoText.text = formattedText;
@@ -164,12 +179,20 @@ public class SpatialDebugUI : MonoBehaviour
     /// <summary>
     /// テキストに文字背景を適用（TextMeshProのmarkタグを使用）
     /// </summary>
-    private string ApplyTextBackground(string text)
+    private string ApplyTextBackground(string text, Color color)
     {
         // 背景色を16進数に変換
-        string hexColor = ColorUtility.ToHtmlStringRGBA(backgroundColor);
+        string hexColor = ColorUtility.ToHtmlStringRGBA(color);
 
         // 全テキストをmarkタグで囲む
         return $"<mark=#{hexColor}>{text}</mark>";
+    }
+
+    /// <summary>
+    /// テキストに文字背景を適用（デフォルト色）
+    /// </summary>
+    private string ApplyTextBackground(string text)
+    {
+        return ApplyTextBackground(text, backgroundColor);
     }
 }

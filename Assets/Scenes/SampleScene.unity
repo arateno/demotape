@@ -122,6 +122,51 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &148557110
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 148557112}
+  - component: {fileID: 148557111}
+  m_Layer: 0
+  m_Name: FirebaseManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &148557111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 148557110}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 438ae80a6b6c54cd3a931fba3791c0bd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  showDebugLog: 1
+--- !u!4 &148557112
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 148557110}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 506.7414, y: -149.25412, z: -495.6009}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &174105349
 GameObject:
   m_ObjectHideFlags: 0
@@ -276,6 +321,7 @@ MonoBehaviour:
   commentInputManager: {fileID: 1709848987}
   enableTextBackground: 1
   backgroundColor: {r: 0, g: 0, b: 0, a: 0.7}
+  keyboardOpenBackgroundColor: {r: 1, g: 0.31, b: 0, a: 0.7}
 --- !u!1 &191634982
 GameObject:
   m_ObjectHideFlags: 0
@@ -1628,6 +1674,7 @@ MonoBehaviour:
   inputField: {fileID: 1520034706}
   spatialDataProvider: {fileID: 1442491083}
   arCesiumCoordinator: {fileID: 1854028170}
+  firebaseManager: {fileID: 148557111}
   showDebugLog: 1
 --- !u!222 &1709848989
 CanvasRenderer:
@@ -2053,3 +2100,4 @@ SceneRoots:
   - {fileID: 1854028169}
   - {fileID: 1955302721}
   - {fileID: 774405332}
+  - {fileID: 148557112}

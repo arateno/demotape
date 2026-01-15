@@ -17,6 +17,9 @@ public class CommentInputManager : MonoBehaviour
     [Tooltip("AR-Cesium連携コーディネーター（オプション）")]
     public ARCesiumCoordinator arCesiumCoordinator;
 
+    [Tooltip("Firebase Manager")]
+    public FirebaseManager firebaseManager;
+
     [Header("Settings")]
     [Tooltip("デバッグログを表示")]
     public bool showDebugLog = true;
@@ -124,7 +127,7 @@ public class CommentInputManager : MonoBehaviour
     /// <summary>
     /// コメントを処理する
     /// </summary>
-    private void ProcessComment(string comment)
+    private async void ProcessComment(string comment)
     {
         // スナップショットが無効な場合は処理をスキップ
         if (!currentSnapshot.IsValid)
@@ -142,11 +145,25 @@ public class CommentInputManager : MonoBehaviour
         Debug.Log($"<color=cyan>{commentData.ToFormattedString()}</color>");
         Debug.Log($"<color=yellow>JSON:</color>\n{commentData.ToJson()}");
 
-        // TODO: ここにDB送信のロジックを実装
-        // 例:
-        // await SendToDatabase(commentData);
-        // または
-        // SaveToLocalStorage(commentData);
+        // Firestoreに保存
+        if (firebaseManager != null && firebaseManager.IsInitialized)
+        {
+            Debug.Log("<color=yellow>Firestoreに保存中...</color>");
+            bool success = await firebaseManager.SaveCommentAsync(commentData);
+
+            if (success)
+            {
+                Debug.Log("<color=green>✓ Firestoreに保存完了！</color>");
+            }
+            else
+            {
+                Debug.LogError("<color=red>✗ Firestore保存失敗</color>");
+            }
+        }
+        else
+        {
+            Debug.LogWarning("FirebaseManager が設定されていないか、未初期化です。");
+        }
 
         // 入力フィールドをクリア
         ClearInput();

@@ -14,12 +14,14 @@ public class CommentData
     public float heading;
     public float pitch;
     public float projectionDistance;
+    public string geohash;  // 位置情報クエリ用
     public string timestamp;
+    public string userId;   // ユーザーID（将来用）
 
     /// <summary>
     /// コンストラクタ
     /// </summary>
-    public CommentData(string commentText, CommentSnapshot snapshot)
+    public CommentData(string commentText, CommentSnapshot snapshot, string userIdValue = "anonymous")
     {
         comment = commentText;
         latitude = snapshot.緯度;
@@ -28,7 +30,9 @@ public class CommentData
         heading = snapshot.方位角;
         pitch = snapshot.仰角;
         projectionDistance = snapshot.投射距離;
+        geohash = Geohash.Encode(snapshot.緯度, snapshot.経度, 9); // 精度9（約4.77m四方）
         timestamp = DateTime.UtcNow.ToString("o"); // ISO 8601形式
+        userId = userIdValue;
     }
 
     /// <summary>
@@ -52,6 +56,8 @@ public class CommentData
                $"  heading: {heading:F1}°\n" +
                $"  pitch: {pitch:F1}°\n" +
                $"  projectionDistance: {projectionDistance:F1}m\n" +
-               $"  timestamp: {timestamp}";
+               $"  geohash: {geohash}\n" +
+               $"  timestamp: {timestamp}\n" +
+               $"  userId: {userId}";
     }
 }
