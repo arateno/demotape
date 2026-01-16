@@ -86,7 +86,8 @@ public class FirebaseManager : MonoBehaviour
                 { "projectionDistance", commentData.projectionDistance },
                 { "geohash", commentData.geohash },
                 { "timestamp", FieldValue.ServerTimestamp }, // サーバー側のタイムスタンプ
-                { "userId", commentData.userId }
+                { "userId", commentData.userId },
+                { "commentId", commentData.commentId }
             };
 
             // "comments" コレクションに追加
@@ -155,19 +156,19 @@ public class FirebaseManager : MonoBehaviour
                 {
                     Dictionary<string, object> data = document.ToDictionary();
 
-                    // CommentDataに変換
-                    CommentData comment = new CommentData(
-                        data.ContainsKey("comment") ? data["comment"].ToString() : "",
-                        new CommentSnapshot(
-                            System.Convert.ToDouble(data["latitude"]),
-                            System.Convert.ToDouble(data["longitude"]),
-                            System.Convert.ToDouble(data["altitude"]),
-                            System.Convert.ToSingle(data["heading"]),
-                            System.Convert.ToSingle(data["pitch"]),
-                            System.Convert.ToSingle(data["projectionDistance"])
-                        ),
-                        data.ContainsKey("userId") ? data["userId"].ToString() : "anonymous"
-                    );
+                    // CommentDataオブジェクトを直接作成（コンストラクタを使わない）
+                    CommentData comment = new CommentData();
+                    comment.comment = data.ContainsKey("comment") ? data["comment"].ToString() : "";
+                    comment.latitude = data.ContainsKey("latitude") ? System.Convert.ToDouble(data["latitude"]) : 0;
+                    comment.longitude = data.ContainsKey("longitude") ? System.Convert.ToDouble(data["longitude"]) : 0;
+                    comment.altitude = data.ContainsKey("altitude") ? System.Convert.ToDouble(data["altitude"]) : 0;
+                    comment.heading = data.ContainsKey("heading") ? System.Convert.ToSingle(data["heading"]) : 0;
+                    comment.pitch = data.ContainsKey("pitch") ? System.Convert.ToSingle(data["pitch"]) : 0;
+                    comment.projectionDistance = data.ContainsKey("projectionDistance") ? System.Convert.ToSingle(data["projectionDistance"]) : 0;
+                    comment.geohash = data.ContainsKey("geohash") ? data["geohash"].ToString() : "";
+                    comment.timestamp = data.ContainsKey("timestamp") ? data["timestamp"].ToString() : "";
+                    comment.userId = data.ContainsKey("userId") ? data["userId"].ToString() : "anonymous";
+                    comment.commentId = data.ContainsKey("commentId") ? data["commentId"].ToString() : "";
 
                     comments.Add(comment);
                 }
