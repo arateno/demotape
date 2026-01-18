@@ -76,6 +76,7 @@ public static class Geohash
 
     /// <summary>
     /// 距離に応じた適切なGeohash精度を取得
+    /// 境界問題を回避するため、2段階粗い精度を返す
     /// </summary>
     /// <param name="radiusMeters">検索半径（メートル）</param>
     /// <returns>Geohash精度（文字数）</returns>
@@ -89,12 +90,16 @@ public static class Geohash
         // 5文字: ±2.4km
         // 4文字: ±20km
 
-        if (radiusMeters <= 5) return 9;        // ±2.4m
-        if (radiusMeters <= 20) return 8;       // ±19m
-        if (radiusMeters <= 80) return 7;       // ±76m
-        if (radiusMeters <= 620) return 6;      // ±610m
-        if (radiusMeters <= 2500) return 5;     // ±2.4km
-        return 4;                                // ±20km
+        // 境界問題回避のため、2段階粗い精度を使用
+        // 例: 30mの場合、本来は8だが、7を返す（約153m四方）
+        // → 後で距離フィルタで正確に30m以内に絞る
+
+        if (radiusMeters <= 5) return 7;        // 本来9 → 7に（境界対策）
+        if (radiusMeters <= 20) return 6;       // 本来8 → 6に
+        if (radiusMeters <= 80) return 5;       // 本来7 → 5に
+        if (radiusMeters <= 620) return 4;      // 本来6 → 4に
+        if (radiusMeters <= 2500) return 3;     // 本来5 → 3に
+        return 2;                                // 本来4 → 2に
     }
 
     /// <summary>

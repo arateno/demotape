@@ -25,11 +25,17 @@ public class CommentLoader : MonoBehaviour
     public float updateInterval = 5f;
 
     [Header("Hit Detection")]
-    [Tooltip("ヒット判定の方位角許容範囲（度）")]
+    [Tooltip("3D HIT判定を使用する")]
+    public bool use3DHitDetection = true;
+
+    [Tooltip("ヒット判定の方位角許容範囲（度）- 旧式判定用")]
     public float headingTolerance = 30f;
 
-    [Tooltip("ヒット判定の仰角許容範囲（度）")]
+    [Tooltip("ヒット判定の仰角許容範囲（度）- 旧式判定用")]
     public float pitchTolerance = 45f;
+
+    [Tooltip("再ヒット間隔（秒）- 最後の表示から何秒後に再度流すか")]
+    public float rehitInterval = 10f;
 
     [Header("Debug")]
     [Tooltip("デバッグログを表示")]
@@ -44,6 +50,9 @@ public class CommentLoader : MonoBehaviour
     // ロード中フラグ
     private bool isLoading = false;
 
+    // 3D HIT判定器
+    private CommentHitDetector3D hitDetector3D;
+
     /// <summary>
     /// 読み込み済みコメントリスト（外部から参照可能）
     /// </summary>
@@ -53,6 +62,16 @@ public class CommentLoader : MonoBehaviour
     {
         // 初回読み込みは3秒後から開始
         lastUpdateTime = Time.time - updateInterval + 3f;
+
+        // 3D HIT判定器を初期化
+        if (use3DHitDetection)
+        {
+            hitDetector3D = new CommentHitDetector3D();
+            if (showDebugLog)
+            {
+                Debug.Log("<color=cyan>CommentLoader: 3D HIT判定を有効化</color>");
+            }
+        }
     }
 
     void Update()
@@ -241,6 +260,85 @@ public class CommentLoader : MonoBehaviour
             return;
         }
 
+        // 現在時刻を1回だけ取得（計算量削減）
+        DateTime now = DateTime.Now;
+
+        // 3D HIT判定を使用する場合
+        if (use3DHitDetection && hitDetector3D != null)
+        {
+            UpdateHitDetection3D(currentInfo, now);
+        }
+        else
+        {
+            // 旧式の方位角・仰角ベースの判定
+            UpdateHitDetectionLegacy(currentInfo, now);
+        }
+    }
+
+    /// <summary>
+    /// 3D HIT判定（新方式）
+    /// </summary>
+    private void UpdateHitDetection3D(SpatialInfo currentInfo, DateTime now)
+    {
+        // カメラの向きを取得
+        Camera mainCamera = Camera.main;
+        if (mainCamera == null)
+        {
+            return;
+        }
+
+        Vector3 cameraForward = mainCamera.transform.forward;
+
+        // ユーザーの距離データを取得
+        float userDistance = -1f;
+        if (currentInfo.ハードウェア距離 >= 0 && currentInfo.ハードウェア距離 <= 5f)
+        {
+            userDistance = currentInfo.ハードウェア距離;
+        }
+        else if (currentInfo.ソフトウェア距離 >= 0)
+        {
+            userDistance = currentInfo.ソフトウェア距離;
+        }
+
+        // 3D HIT判定を実行（全コメント一括処理）
+        hitDetector3D.UpdateHitDetection(
+            loadedComments,
+            currentInfo.緯度,
+            currentInfo.経度,
+            currentInfo.高度,
+            cameraForward,
+            userDistance
+        );
+
+        // 時刻更新処理
+        foreach (CommentData comment in loadedComments)
+        {
+            if (comment.isHit && CanUpdateDisplayTime(comment, now))
+            {
+                bool isFirstHit = !comment.lastDisplayTime.HasValue;
+                comment.lastDisplayTime = now;
+
+                if (showDebugLog)
+                {
+                    if (isFirstHit)
+                    {
+                        Debug.Log($"<color=lime>[3D] 初回ヒット: \"{comment.comment}\"</color>");
+                    }
+                    else
+                    {
+                        double elapsedSeconds = (now - comment.lastDisplayTime.Value).TotalSeconds;
+                        Debug.Log($"<color=yellow>[3D] 再ヒット: \"{comment.comment}\" ({elapsedSeconds:F1}秒経過)</color>");
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 旧式HIT判定（方位角・仰角ベース）
+    /// </summary>
+    private void UpdateHitDetectionLegacy(SpatialInfo currentInfo, DateTime now)
+    {
         float currentHeading = currentInfo.方位角;
         float currentPitch = currentInfo.仰角;
 
@@ -277,17 +375,43 @@ public class CommentLoader : MonoBehaviour
                             (pitchDiff <= pitchTolerance) &&
                             distanceOK;
 
-            // ヒットした瞬間に時刻を記録
-            if (comment.isHit && !wasHit)
+            // HITしている場合のみ時刻更新チェック
+            if (comment.isHit && CanUpdateDisplayTime(comment, now))
             {
-                comment.lastDisplayTime = DateTime.Now;
+                // インターバル経過チェックをパスした → lastDisplayTimeを更新
+                bool isFirstHit = !comment.lastDisplayTime.HasValue;
+                comment.lastDisplayTime = now;
 
                 if (showDebugLog)
                 {
-                    Debug.Log($"<color=lime>ヒット検出: \"{comment.comment}\" (方位差={headingDiff:F1}°, 仰角差={pitchDiff:F1}°, 距離={comment.projectionDistance:F2}m/{currentDistance * 1.6f:F2}m)</color>");
+                    if (isFirstHit)
+                    {
+                        Debug.Log($"<color=lime>初回ヒット: \"{comment.comment}\" (方位差={headingDiff:F1}°, 仰角差={pitchDiff:F1}°, 距離={comment.projectionDistance:F2}m/{currentDistance * 1.6f:F2}m)</color>");
+                    }
+                    else
+                    {
+                        double elapsedSeconds = (now - comment.lastDisplayTime.Value).TotalSeconds;
+                        Debug.Log($"<color=yellow>再ヒット: \"{comment.comment}\" ({elapsedSeconds:F1}秒経過)</color>");
+                    }
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// 最終表示時刻を更新可能かチェック
+    /// </summary>
+    private bool CanUpdateDisplayTime(CommentData comment, DateTime now)
+    {
+        // 初回HITの場合（lastDisplayTimeがnull）→ 更新OK
+        if (!comment.lastDisplayTime.HasValue)
+        {
+            return true;
+        }
+
+        // 既にHIT済みの場合 → rehitInterval経過していれば更新OK
+        double elapsedSeconds = (now - comment.lastDisplayTime.Value).TotalSeconds;
+        return elapsedSeconds >= rehitInterval;
     }
 
     /// <summary>

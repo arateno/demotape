@@ -149,6 +149,8 @@ public class FirebaseManager : MonoBehaviour
             QuerySnapshot snapshot = await query.GetSnapshotAsync();
 
             List<CommentData> comments = new List<CommentData>();
+            int totalFetched = 0;
+            int filteredCount = 0;
 
             foreach (DocumentSnapshot document in snapshot.Documents)
             {
@@ -170,13 +172,28 @@ public class FirebaseManager : MonoBehaviour
                     comment.userId = data.ContainsKey("userId") ? data["userId"].ToString() : "anonymous";
                     comment.commentId = data.ContainsKey("commentId") ? data["commentId"].ToString() : "";
 
-                    comments.Add(comment);
+                    totalFetched++;
+
+                    // 距離フィルタ: 指定半径以内のコメントだけ残す
+                    double distance = GeoUtils.CalculateDistance(
+                        latitude, longitude,
+                        comment.latitude, comment.longitude
+                    );
+
+                    if (distance <= radiusMeters)
+                    {
+                        comments.Add(comment);
+                    }
+                    else
+                    {
+                        filteredCount++;
+                    }
                 }
             }
 
             if (showDebugLog)
             {
-                Debug.Log($"<color=cyan>近くのコメント取得: {comments.Count}件</color>");
+                Debug.Log($"<color=cyan>近くのコメント取得: Firestore取得={totalFetched}件, 距離フィルタ後={comments.Count}件 (除外={filteredCount}件)</color>");
             }
 
             return comments;

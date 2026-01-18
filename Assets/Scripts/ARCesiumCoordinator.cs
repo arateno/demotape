@@ -48,10 +48,29 @@ public class ARCesiumCoordinator : MonoBehaviour
     private float cachedTerrainHeight = -1f;
     private bool isTerrainHeightLoading = false;
 
+    // 高度補正関連
+    private float heightOffset = 0f; // 高度オフセット（GPS楕円体高の誤差）
+    private bool isHeightAdjusted = false; // 補正済みフラグ
+
     // Cesium Terrainの地面高度を取得（外部公開用）
     public float CesiumTerrainHeight => cachedTerrainHeight;
 
-    // 地上高（GPS高度 - Cesium Terrain高度）
+    // 補正済みフラグを外部公開
+    public bool IsHeightAdjusted => isHeightAdjusted;
+
+    /// <summary>
+    /// 補正済高度を取得（補正前はGPS高度をそのまま返す）
+    /// </summary>
+    public double GetCorrectedAltitude(double rawAltitude)
+    {
+        if (isHeightAdjusted)
+        {
+            return rawAltitude - heightOffset;
+        }
+        return rawAltitude;
+    }
+
+    // 地上高（補正済高度 - Cesium Terrain高度）
     public float 地上高
     {
         get
@@ -63,10 +82,10 @@ public class ARCesiumCoordinator : MonoBehaviour
 
             SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
 
-            // IsAlignedのチェックを削除: GPS高度とTerrain高度があれば計算可能
-            // GPS精度が低くても、データがあれば参考値として表示する
+            // 補正済高度を使用
+            double correctedAltitude = GetCorrectedAltitude(info.高度);
 
-            return (float)info.高度 - cachedTerrainHeight;
+            return (float)correctedAltitude - cachedTerrainHeight;
         }
     }
 
@@ -396,6 +415,16 @@ public class ARCesiumCoordinator : MonoBehaviour
         // 補正前の高度を保存（ログ用）
         double oldHeight = cesiumGeoreference.height;
 
+        // 高度オフセット（誤差）を計算
+        if (spatialDataProvider != null)
+        {
+            SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
+            heightOffset = (float)(info.高度 - newHeight);
+            isHeightAdjusted = true;
+
+            Debug.Log($"<color=yellow>高度オフセット計算: GPS楕円体高={info.高度:F2}m - 正しい高度={newHeight:F2}m = {heightOffset:F2}m</color>");
+        }
+
         // 高度のみを更新（緯度経度は現在の値を使用）
         cesiumGeoreference.SetOriginLongitudeLatitudeHeight(
             cesiumGeoreference.longitude,
@@ -408,6 +437,7 @@ public class ARCesiumCoordinator : MonoBehaviour
         Debug.Log($"  Cesium Terrain: {cachedTerrainHeight:F2}m");
         Debug.Log($"  実測地上高: {measuredGroundHeight:F2}m");
         Debug.Log($"  補正前の高度: {oldHeight:F2}m → 補正後の高度: {newHeight:F2}m");
+        Debug.Log($"  以降、GPS高度から{heightOffset:F2}mを引いた値を使用します");
 
         return true;
     }
