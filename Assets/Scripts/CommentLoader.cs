@@ -277,14 +277,9 @@ public class CommentLoader : MonoBehaviour
     /// </summary>
     private void UpdateHitDetection3D(SpatialInfo currentInfo, DateTime now)
     {
-        // カメラの向きを取得
-        Camera mainCamera = Camera.main;
-        if (mainCamera == null)
-        {
-            return;
-        }
-
-        Vector3 cameraForward = mainCamera.transform.forward;
+        // ユーザーの方位角・仰角を取得（地理座標系）
+        float userHeading = currentInfo.方位角;
+        float userPitch = currentInfo.仰角;
 
         // ユーザーの距離データを取得
         float userDistance = -1f;
@@ -303,7 +298,8 @@ public class CommentLoader : MonoBehaviour
             currentInfo.緯度,
             currentInfo.経度,
             currentInfo.高度,
-            cameraForward,
+            userHeading,
+            userPitch,
             userDistance,
             viewDistance,
             defaultProjectionDistance,

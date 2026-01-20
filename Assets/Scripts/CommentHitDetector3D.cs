@@ -25,7 +25,8 @@ public class CommentHitDetector3D
     /// <param name="userLat">ユーザー緯度</param>
     /// <param name="userLon">ユーザー経度</param>
     /// <param name="userAlt">ユーザー高度（楕円体高）</param>
-    /// <param name="cameraForward">カメラの向き（Unityワールド座標）</param>
+    /// <param name="userHeading">ユーザーの方位角（度）</param>
+    /// <param name="userPitch">ユーザーの仰角（度）</param>
     /// <param name="userDistance">ユーザーの距離（H距離またはS距離）</param>
     /// <param name="viewDistance">最大視認距離（メートル）</param>
     /// <param name="defaultProjectionDistance">コメント投射距離のデフォルト値（メートル）</param>
@@ -35,14 +36,15 @@ public class CommentHitDetector3D
         double userLat,
         double userLon,
         double userAlt,
-        Vector3 cameraForward,
+        float userHeading,
+        float userPitch,
         float userDistance,
         float viewDistance,
         float defaultProjectionDistance,
         float defaultUserDistance)
     {
-        // カメラの向きを正規化
-        Vector3 lookDir = cameraForward.normalized;
+        // ユーザーの視線方向をENU座標系で計算
+        Vector3 lookDir = HeadingPitchToDirection(userHeading, userPitch);
 
         foreach (CommentData comment in comments)
         {
