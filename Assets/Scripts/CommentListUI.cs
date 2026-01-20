@@ -29,9 +29,6 @@ public class CommentListUI : MonoBehaviour
     [Tooltip("デバッグログを表示")]
     public bool showDebugLog = false;
 
-    // 前回表示したコメント数
-    private int lastCommentCount = -1;
-
     void Update()
     {
         UpdateDisplay();

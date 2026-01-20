@@ -25,17 +25,19 @@ public class CommentLoader : MonoBehaviour
     public float updateInterval = 5f;
 
     [Header("Hit Detection")]
-    [Tooltip("3D HIT判定を使用する")]
-    public bool use3DHitDetection = true;
-
-    [Tooltip("ヒット判定の方位角許容範囲（度）- 旧式判定用")]
-    public float headingTolerance = 30f;
-
-    [Tooltip("ヒット判定の仰角許容範囲（度）- 旧式判定用")]
-    public float pitchTolerance = 45f;
-
     [Tooltip("再ヒット間隔（秒）- 最後の表示から何秒後に再度流すか")]
     public float rehitInterval = 10f;
+
+    [Header("Fallback Settings")]
+    [Tooltip("コメント投射距離が無効な場合のデフォルト値（メートル）")]
+    public float defaultProjectionDistance = 60f;
+
+    [Tooltip("ユーザー距離が無効な場合のデフォルト値（メートル）")]
+    public float defaultUserDistance = 60f;
+
+    [Header("Detection Range")]
+    [Tooltip("最大視認距離（メートル）- この距離より遠いコメントはHITしない")]
+    public float viewDistance = 100f;
 
     [Header("Debug")]
     [Tooltip("デバッグログを表示")]
@@ -64,13 +66,13 @@ public class CommentLoader : MonoBehaviour
         lastUpdateTime = Time.time - updateInterval + 3f;
 
         // 3D HIT判定器を初期化
-        if (use3DHitDetection)
+        hitDetector3D = new CommentHitDetector3D();
+
+        if (showDebugLog)
         {
-            hitDetector3D = new CommentHitDetector3D();
-            if (showDebugLog)
-            {
-                Debug.Log("<color=cyan>CommentLoader: 3D HIT判定を有効化</color>");
-            }
+            Debug.Log($"<color=cyan>CommentLoader: 3D HIT判定を初期化</color>");
+            Debug.Log($"  最大視認距離: {viewDistance}m");
+            Debug.Log($"  デフォルト距離: コメント={defaultProjectionDistance}m, ユーザー={defaultUserDistance}m");
         }
     }
 
@@ -263,15 +265,10 @@ public class CommentLoader : MonoBehaviour
         // 現在時刻を1回だけ取得（計算量削減）
         DateTime now = DateTime.Now;
 
-        // 3D HIT判定を使用する場合
-        if (use3DHitDetection && hitDetector3D != null)
+        // 3D HIT判定を実行
+        if (hitDetector3D != null)
         {
             UpdateHitDetection3D(currentInfo, now);
-        }
-        else
-        {
-            // 旧式の方位角・仰角ベースの判定
-            UpdateHitDetectionLegacy(currentInfo, now);
         }
     }
 
@@ -291,7 +288,7 @@ public class CommentLoader : MonoBehaviour
 
         // ユーザーの距離データを取得
         float userDistance = -1f;
-        if (currentInfo.ハードウェア距離 >= 0 && currentInfo.ハードウェア距離 <= 5f)
+        if (currentInfo.ハードウェア距離 >= 0 && currentInfo.ハードウェア距離 <= 4f)
         {
             userDistance = currentInfo.ハードウェア距離;
         }
@@ -307,7 +304,10 @@ public class CommentLoader : MonoBehaviour
             currentInfo.経度,
             currentInfo.高度,
             cameraForward,
-            userDistance
+            userDistance,
+            viewDistance,
+            defaultProjectionDistance,
+            defaultUserDistance
         );
 
         // 時刻更新処理
@@ -335,70 +335,6 @@ public class CommentLoader : MonoBehaviour
     }
 
     /// <summary>
-    /// 旧式HIT判定（方位角・仰角ベース）
-    /// </summary>
-    private void UpdateHitDetectionLegacy(SpatialInfo currentInfo, DateTime now)
-    {
-        float currentHeading = currentInfo.方位角;
-        float currentPitch = currentInfo.仰角;
-
-        // 現在の投射距離を取得（優先されている方）
-        float currentDistance = -1f;
-        if (currentInfo.ハードウェア距離 >= 0 && currentInfo.ハードウェア距離 <= 5f)
-        {
-            currentDistance = currentInfo.ハードウェア距離;
-        }
-        else if (currentInfo.ソフトウェア距離 >= 0)
-        {
-            currentDistance = currentInfo.ソフトウェア距離;
-        }
-
-        foreach (CommentData comment in loadedComments)
-        {
-            // 方位角の差分を計算（-180〜180度に正規化）
-            float headingDiff = Mathf.DeltaAngle(currentHeading, comment.heading);
-
-            // 仰角の差分を計算
-            float pitchDiff = Mathf.Abs(currentPitch - comment.pitch);
-
-            // 投射距離の判定
-            bool distanceOK = false;
-            if (currentDistance >= 0)
-            {
-                // 現在の距離の1.6倍以下ならOK
-                distanceOK = comment.projectionDistance <= currentDistance * 1.6f;
-            }
-
-            // ヒット判定（方位角 AND 仰角 AND 投射距離）
-            bool wasHit = comment.isHit;
-            comment.isHit = (Mathf.Abs(headingDiff) <= headingTolerance) &&
-                            (pitchDiff <= pitchTolerance) &&
-                            distanceOK;
-
-            // HITしている場合のみ時刻更新チェック
-            if (comment.isHit && CanUpdateDisplayTime(comment, now))
-            {
-                // インターバル経過チェックをパスした → lastDisplayTimeを更新
-                bool isFirstHit = !comment.lastDisplayTime.HasValue;
-                comment.lastDisplayTime = now;
-
-                if (showDebugLog)
-                {
-                    if (isFirstHit)
-                    {
-                        Debug.Log($"<color=lime>初回ヒット: \"{comment.comment}\" (方位差={headingDiff:F1}°, 仰角差={pitchDiff:F1}°, 距離={comment.projectionDistance:F2}m/{currentDistance * 1.6f:F2}m)</color>");
-                    }
-                    else
-                    {
-                        double elapsedSeconds = (now - comment.lastDisplayTime.Value).TotalSeconds;
-                        Debug.Log($"<color=yellow>再ヒット: \"{comment.comment}\" ({elapsedSeconds:F1}秒経過)</color>");
-                    }
-                }
-            }
-        }
-    }
-
-    /// <summary>
     /// 最終表示時刻を更新可能かチェック
     /// </summary>
     private bool CanUpdateDisplayTime(CommentData comment, DateTime now)
@@ -412,19 +348,5 @@ public class CommentLoader : MonoBehaviour
         // 既にHIT済みの場合 → rehitInterval経過していれば更新OK
         double elapsedSeconds = (now - comment.lastDisplayTime.Value).TotalSeconds;
         return elapsedSeconds >= rehitInterval;
-    }
-
-    /// <summary>
-    /// 方位角の差分を計算（-180〜180度の範囲）
-    /// </summary>
-    private float CalculateHeadingDifference(float heading1, float heading2)
-    {
-        float diff = heading2 - heading1;
-
-        // -180〜180度に正規化
-        while (diff > 180f) diff -= 360f;
-        while (diff < -180f) diff += 360f;
-
-        return diff;
     }
 }

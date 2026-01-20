@@ -1,12 +1,11 @@
 using UnityEngine;
-using UnityEngine.EventSystems;
 using TMPro;
 using Google.XR.ARCoreExtensions;
 
 /// <summary>
 /// デバッグUIの表示管理
 /// </summary>
-public class SpatialDebugUI : MonoBehaviour, IPointerClickHandler
+public class SpatialDebugUI : MonoBehaviour
 {
     [Header("UI Components")]
     [Tooltip("デバッグ情報を表示するテキストコンポーネント")]
@@ -35,12 +34,6 @@ public class SpatialDebugUI : MonoBehaviour, IPointerClickHandler
     // 最後に表示したテキスト（キーボード表示中用）
     private string lastDisplayedText = "";
 
-    // タップフィードバックコルーチンの参照
-    private Coroutine tapFeedbackCoroutine = null;
-
-    // タップフィードバック実行中フラグ
-    private bool isTapFeedbackActive = false;
-
     void Update()
     {
         UpdateDisplay();
@@ -52,12 +45,6 @@ public class SpatialDebugUI : MonoBehaviour, IPointerClickHandler
     private void UpdateDisplay()
     {
         if (debugInfoText == null)
-        {
-            return;
-        }
-
-        // タップフィードバック実行中は更新をスキップ
-        if (isTapFeedbackActive)
         {
             return;
         }
@@ -179,24 +166,10 @@ public class SpatialDebugUI : MonoBehaviour, IPointerClickHandler
         // Cesium位置合わせ状態
         string cesiumAlignedText = info.IsAligned ? "完了" : "未完了";
 
-        // 高度の表示（補正済みかどうかで変える）
-        string altitudeInfo = "";
-        if (arCesiumCoordinator != null && arCesiumCoordinator.IsHeightAdjusted)
-        {
-            // 補正済み: 補正済高度を表示
-            double correctedAltitude = arCesiumCoordinator.GetCorrectedAltitude(info.高度);
-            altitudeInfo = $"高度: {info.高度:F1}m → {correctedAltitude:F1}m (補正済)\n";
-        }
-        else
-        {
-            // 補正前: GPS高度のみ
-            altitudeInfo = $"高度: {info.高度:F1}m\n";
-        }
-
         // 完全なデバッグ文字列を構築
         return
             $"緯度, 経度: {info.緯度:F6}, {info.経度:F6}\n" +
-            altitudeInfo +
+            $"高度: {info.高度:F1}m\n" +
             $"方位角, 仰角: {info.方位角:F1}°, {info.仰角:F1}°\n\n" +
             $"Geospatial API状態: {stateText}{alignedText}\n" +
             $"推定誤差: 水平{info.推定精度.水平:F1}m, 垂直{info.推定精度.垂直:F1}m, 方位{info.推定精度.方位:F1}°\n\n" +
@@ -244,115 +217,4 @@ public class SpatialDebugUI : MonoBehaviour, IPointerClickHandler
         return ApplyTextBackground(text, backgroundColor);
     }
 
-    /// <summary>
-    /// DebugInfoがタップされた時の処理
-    /// </summary>
-    public void OnPointerClick(PointerEventData eventData)
-    {
-        Debug.Log("<color=cyan>DebugInfo タップ検知</color>");
-        ExecuteHeightAdjustment();
-    }
-
-    /// <summary>
-    /// 高度補正を実行（外部から呼び出し可能）
-    /// </summary>
-    public void ExecuteHeightAdjustment()
-    {
-        Debug.Log("<color=magenta>★ 高度補正実行開始 ★</color>");
-
-        // 既存のコルーチンを停止してから新しいコルーチンを起動
-        if (tapFeedbackCoroutine != null)
-        {
-            StopCoroutine(tapFeedbackCoroutine);
-        }
-        tapFeedbackCoroutine = StartCoroutine(TapFeedback());
-
-        // spatialDataProviderのチェック
-        if (spatialDataProvider == null)
-        {
-            Debug.LogWarning("SpatialDataProvider が設定されていません");
-            return;
-        }
-
-        // arCesiumCoordinatorのチェック
-        if (arCesiumCoordinator == null)
-        {
-            Debug.LogWarning("ARCesiumCoordinator が設定されていません");
-            return;
-        }
-
-        // 現在の空間情報を取得
-        SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
-
-        // 実測地上高を取得
-        float measuredGroundHeight = info.実測地上高;
-
-        Debug.Log($"実測地上高: {measuredGroundHeight:F2}m");
-
-        // 実測地上高が有効な場合のみ補正を実行
-        if (measuredGroundHeight >= 0)
-        {
-            bool success = arCesiumCoordinator.AdjustHeightWithMeasuredGroundHeight(measuredGroundHeight);
-
-            if (success)
-            {
-                Debug.Log("<color=green>高度補正が完了しました</color>");
-            }
-            else
-            {
-                Debug.LogWarning("高度補正に失敗しました");
-            }
-        }
-        else
-        {
-            Debug.LogWarning("実測地上高が無効です。端末を地面に向けて45度以上傾けてください。");
-        }
-    }
-
-    /// <summary>
-    /// タップ時の視覚的フィードバック（背景色が一瞬青になる）
-    /// </summary>
-    private System.Collections.IEnumerator TapFeedback()
-    {
-        Debug.Log("<color=yellow>TapFeedback コルーチン開始</color>");
-
-        if (debugInfoText == null)
-        {
-            Debug.LogWarning("TapFeedback: debugInfoText が null");
-            tapFeedbackCoroutine = null;
-            yield break;
-        }
-
-        // フィードバック実行中フラグをON
-        isTapFeedbackActive = true;
-
-        // 最後に表示したテキストを使用
-        string displayText = lastDisplayedText;
-        if (string.IsNullOrEmpty(displayText))
-        {
-            displayText = debugInfoText.text;
-        }
-
-        // 透過なしの青色背景
-        Color feedbackColor = new Color(0f, 0f, 1f, 1f); // 純粋な青（透過なし）
-        Debug.Log($"背景色を青に変更");
-
-        // 青色背景を適用
-        string blueBackgroundText = ApplyTextBackground(displayText, feedbackColor);
-        debugInfoText.text = blueBackgroundText;
-
-        // 0.2秒待機
-        yield return new WaitForSeconds(0.2f);
-
-        // 元の背景色に戻す
-        string originalBackgroundText = ApplyTextBackground(displayText, backgroundColor);
-        debugInfoText.text = originalBackgroundText;
-        Debug.Log($"背景色を元に戻しました");
-
-        // フィードバック実行中フラグをOFF
-        isTapFeedbackActive = false;
-
-        // コルーチン終了
-        tapFeedbackCoroutine = null;
-    }
 }

@@ -48,29 +48,10 @@ public class ARCesiumCoordinator : MonoBehaviour
     private float cachedTerrainHeight = -1f;
     private bool isTerrainHeightLoading = false;
 
-    // 高度補正関連
-    private float heightOffset = 0f; // 高度オフセット（GPS楕円体高の誤差）
-    private bool isHeightAdjusted = false; // 補正済みフラグ
-
     // Cesium Terrainの地面高度を取得（外部公開用）
     public float CesiumTerrainHeight => cachedTerrainHeight;
 
-    // 補正済みフラグを外部公開
-    public bool IsHeightAdjusted => isHeightAdjusted;
-
-    /// <summary>
-    /// 補正済高度を取得（補正前はGPS高度をそのまま返す）
-    /// </summary>
-    public double GetCorrectedAltitude(double rawAltitude)
-    {
-        if (isHeightAdjusted)
-        {
-            return rawAltitude - heightOffset;
-        }
-        return rawAltitude;
-    }
-
-    // 地上高（補正済高度 - Cesium Terrain高度）
+    // 地上高（GPS高度 - Cesium Terrain高度）
     public float 地上高
     {
         get
@@ -81,11 +62,7 @@ public class ARCesiumCoordinator : MonoBehaviour
             }
 
             SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
-
-            // 補正済高度を使用
-            double correctedAltitude = GetCorrectedAltitude(info.高度);
-
-            return (float)correctedAltitude - cachedTerrainHeight;
+            return (float)info.高度 - cachedTerrainHeight;
         }
     }
 
@@ -233,17 +210,20 @@ public class ARCesiumCoordinator : MonoBehaviour
         if (cesiumGeoreference == null)
         {
             Debug.LogError("ARCesiumCoordinator: CesiumGeoreference is null");
+            NotificationLog.AddLog("位置同期失敗 (Cesium未設定)");
             return;
         }
 
         if (spatialDataProvider == null)
         {
             Debug.LogError("ARCesiumCoordinator: SpatialDataProvider is null");
+            NotificationLog.AddLog("位置同期失敗 (Provider未設定)");
             return;
         }
 
         if (mainCamera == null)
         {
+            NotificationLog.AddLog("位置同期失敗 (カメラ未設定)");
             return;
         }
 
@@ -277,6 +257,7 @@ public class ARCesiumCoordinator : MonoBehaviour
             {
                 Debug.LogWarning("緯度経度がまだ取得できていません。次のフレームで再試行...");
             }
+            NotificationLog.AddLog("位置同期失敗 (GPS未取得)");
             return; // 原点設定をスキップ、次のフレームで再試行
         }
 
@@ -335,6 +316,9 @@ public class ARCesiumCoordinator : MonoBehaviour
 
         hasSetOrigin = true;
 
+        // 通知ログ：位置同期完了
+        NotificationLog.AddLog("位置同期完了 (Cesium)");
+
         if (showSyncLog)
         {
             Debug.Log($"原点位置: ({info.緯度:F6}, {info.経度:F6}, {cesiumGeoreference.height:F2}m)");
@@ -362,6 +346,27 @@ public class ARCesiumCoordinator : MonoBehaviour
     }
 
     /// <summary>
+    /// 位置再同期をリクエスト（スリープ復帰やマニュアル補正用）
+    /// </summary>
+    public void RequestResync()
+    {
+        Debug.Log("<color=cyan>===== 位置再同期リクエスト =====</color>");
+        Debug.Log("hasSetOriginフラグをリセットし、次のフレームで再同期を実行します");
+
+        // 通知ログ：再同期開始
+        NotificationLog.AddLog("再同期開始");
+
+        // フラグをリセットして再同期を許可
+        hasSetOrigin = false;
+        hasLoggedFirstSync = false;
+
+        // 即座に同期を試行
+        SynchronizePosition();
+
+        Debug.Log("<color=cyan>===== 位置再同期リクエスト完了 =====</color>");
+    }
+
+    /// <summary>
     /// 現在の同期状態を取得
     /// </summary>
     public bool IsSynced()
@@ -374,71 +379,4 @@ public class ARCesiumCoordinator : MonoBehaviour
         return spatialDataProvider.IsAligned && hasSetOrigin;
     }
 
-    /// <summary>
-    /// 実測地上高を使って高度を補正
-    /// </summary>
-    /// <param name="measuredGroundHeight">実測地上高（メートル）</param>
-    /// <returns>補正が成功したかどうか</returns>
-    public bool AdjustHeightWithMeasuredGroundHeight(float measuredGroundHeight)
-    {
-        // 有効性チェック: 原点が未設定
-        if (!hasSetOrigin)
-        {
-            Debug.LogWarning("高度補正失敗: 原点が未設定です");
-            return false;
-        }
-
-        // 有効性チェック: cesiumGeoreferenceがnull
-        if (cesiumGeoreference == null)
-        {
-            Debug.LogWarning("高度補正失敗: CesiumGeoreferenceが見つかりません");
-            return false;
-        }
-
-        // 有効性チェック: Cesium Terrain高度が未取得
-        if (cachedTerrainHeight < 0)
-        {
-            Debug.LogWarning("高度補正失敗: Cesium Terrain高度が未取得です");
-            return false;
-        }
-
-        // 有効性チェック: 実測地上高が無効
-        if (measuredGroundHeight < 0)
-        {
-            Debug.LogWarning("高度補正失敗: 実測地上高が無効です");
-            return false;
-        }
-
-        // 新しい高度を計算
-        double newHeight = cachedTerrainHeight + measuredGroundHeight;
-
-        // 補正前の高度を保存（ログ用）
-        double oldHeight = cesiumGeoreference.height;
-
-        // 高度オフセット（誤差）を計算
-        if (spatialDataProvider != null)
-        {
-            SpatialInfo info = spatialDataProvider.CurrentSpatialInfo;
-            heightOffset = (float)(info.高度 - newHeight);
-            isHeightAdjusted = true;
-
-            Debug.Log($"<color=yellow>高度オフセット計算: GPS楕円体高={info.高度:F2}m - 正しい高度={newHeight:F2}m = {heightOffset:F2}m</color>");
-        }
-
-        // 高度のみを更新（緯度経度は現在の値を使用）
-        cesiumGeoreference.SetOriginLongitudeLatitudeHeight(
-            cesiumGeoreference.longitude,
-            cesiumGeoreference.latitude,
-            newHeight
-        );
-
-        // 成功ログ
-        Debug.Log($"<color=green>高度補正実行成功!</color>");
-        Debug.Log($"  Cesium Terrain: {cachedTerrainHeight:F2}m");
-        Debug.Log($"  実測地上高: {measuredGroundHeight:F2}m");
-        Debug.Log($"  補正前の高度: {oldHeight:F2}m → 補正後の高度: {newHeight:F2}m");
-        Debug.Log($"  以降、GPS高度から{heightOffset:F2}mを引いた値を使用します");
-
-        return true;
-    }
 }

@@ -7,8 +7,6 @@ using System.Collections.Generic;
 public class CommentHitDetector3D
 {
     // 定数
-    private const float ViewDistance = 100.0f; // 最大視認距離（メートル）
-    private const float ViewDistanceSq = ViewDistance * ViewDistance;
     private const float FovDegrees = 60.0f; // 視野角
     private readonly float _cosHalfFov; // cos(30°) ≈ 0.866
 
@@ -29,38 +27,50 @@ public class CommentHitDetector3D
     /// <param name="userAlt">ユーザー高度（楕円体高）</param>
     /// <param name="cameraForward">カメラの向き（Unityワールド座標）</param>
     /// <param name="userDistance">ユーザーの距離（H距離またはS距離）</param>
+    /// <param name="viewDistance">最大視認距離（メートル）</param>
+    /// <param name="defaultProjectionDistance">コメント投射距離のデフォルト値（メートル）</param>
+    /// <param name="defaultUserDistance">ユーザー距離のデフォルト値（メートル）</param>
     public void UpdateHitDetection(
         List<CommentData> comments,
         double userLat,
         double userLon,
         double userAlt,
         Vector3 cameraForward,
-        float userDistance)
+        float userDistance,
+        float viewDistance,
+        float defaultProjectionDistance,
+        float defaultUserDistance)
     {
         // カメラの向きを正規化
         Vector3 lookDir = cameraForward.normalized;
 
         foreach (CommentData comment in comments)
         {
-            // コメントの表示位置を計算（投射距離を考慮）
-            Vector3 commentDisplayPos = CalculateCommentDisplayPosition(
+            // コメントの投射距離が無効な場合、デフォルト値を使用
+            float effectiveProjectionDistance = comment.projectionDistance > 0f
+                ? comment.projectionDistance
+                : defaultProjectionDistance;
+
+            // コメント投射点を計算（投射距離を考慮）
+            Vector3 commentProjectionPoint = CalculateCommentProjectionPoint(
                 comment.latitude,
                 comment.longitude,
                 comment.altitude,
                 comment.heading,
                 comment.pitch,
-                comment.projectionDistance,
+                effectiveProjectionDistance,
                 userLat,
                 userLon,
                 userAlt
             );
 
-            // ユーザーからコメント表示位置へのベクトル
-            Vector3 toTarget = commentDisplayPos;
+            // ユーザーからコメント投射点へのベクトル
+            Vector3 toTarget = commentProjectionPoint;
 
             // 1. 距離判定（二乗のまま比較）
             float distSq = toTarget.sqrMagnitude;
-            if (distSq > ViewDistanceSq)
+            float viewDistanceSq = viewDistance * viewDistance;
+            if (distSq > viewDistanceSq)
             {
                 comment.isHit = false;
                 continue;
@@ -72,15 +82,13 @@ public class CommentHitDetector3D
 
             if (dot >= _cosHalfFov)
             {
-                // 3. 距離の整合性チェック（オプション）
-                // ユーザーの距離が有効な場合、コメントの距離と比較
-                bool distanceMatch = true;
-                if (userDistance > 0f)
-                {
-                    float targetDist = toTarget.magnitude;
-                    // 許容範囲: ±50%
-                    distanceMatch = targetDist >= userDistance * 0.5f && targetDist <= userDistance * 1.5f;
-                }
+                // 3. 距離の整合性チェック
+                // ユーザーの距離が無効な場合、デフォルト値を使用
+                float effectiveUserDistance = userDistance > 0f ? userDistance : defaultUserDistance;
+
+                float targetDist = toTarget.magnitude;
+                // 許容範囲: 0～1.2倍（直近でも視界に入るため下限なし）
+                bool distanceMatch = targetDist <= effectiveUserDistance * 1.2f;
 
                 comment.isHit = distanceMatch;
             }
@@ -92,9 +100,9 @@ public class CommentHitDetector3D
     }
 
     /// <summary>
-    /// コメントの表示位置を計算（ENU座標系、ユーザー位置が原点）
+    /// コメント投射点を計算（ENU座標系、ユーザー位置が原点）
     /// </summary>
-    private Vector3 CalculateCommentDisplayPosition(
+    private Vector3 CalculateCommentProjectionPoint(
         double commentLat,
         double commentLon,
         double commentAlt,
@@ -114,10 +122,10 @@ public class CommentHitDetector3D
         // 2. コメントの方位角・仰角から投射方向ベクトルを計算
         Vector3 projectionDir = HeadingPitchToDirection(commentHeading, commentPitch);
 
-        // 3. 投射距離分だけ進んだ位置 = コメント表示位置
-        Vector3 commentDisplayPos = commentBasePos + projectionDir * projectionDistance;
+        // 3. 投射距離分だけ進んだ位置 = コメント投射点
+        Vector3 commentProjectionPoint = commentBasePos + projectionDir * projectionDistance;
 
-        return commentDisplayPos;
+        return commentProjectionPoint;
     }
 
     /// <summary>

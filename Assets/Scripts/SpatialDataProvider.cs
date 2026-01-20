@@ -126,6 +126,9 @@ public class SpatialDataProvider : MonoBehaviour
             Debug.Log($"<color=green>✅ AR位置合わせ完了!</color>");
             Debug.Log($"位置: ({pose.Latitude:F6}, {pose.Longitude:F6}, {pose.Altitude:F2}m)");
             Debug.Log($"精度: {pose.HorizontalAccuracy:F2}m");
+
+            // 通知ログ：Geospatial API取得完了
+            NotificationLog.AddLog($"Geospatial API 取得完了 (精度:{pose.HorizontalAccuracy:F1}m)");
         }
 
         // 全ての計測を実行
@@ -198,7 +201,7 @@ public class SpatialDataProvider : MonoBehaviour
         Vector2 screenCenter = new Vector2(Screen.width / 2f, Screen.height / 2f);
         cachedHits.Clear(); // リストを再利用してアロケーション回避
 
-        if (raycastManager.Raycast(screenCenter, cachedHits, UnityEngine.XR.ARSubsystems.TrackableType.All))
+        if (raycastManager.Raycast(screenCenter, cachedHits, UnityEngine.XR.ARSubsystems.TrackableType.AllTypes))
         {
             ARRaycastHit hit = cachedHits[0];
             float distance = Vector3.Distance(mainCamera.transform.position, hit.pose.position);

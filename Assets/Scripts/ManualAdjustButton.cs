@@ -4,10 +4,10 @@ using UnityEngine.EventSystems;
 using TMPro;
 
 /// <summary>
-/// 高度補正ボタン「ホ」
-/// デバッグ表示がONの時のみ表示される
+/// 手動補正ボタン「ホ」
+/// デバッグ表示がONの時のみ表示される（位置再同期を実行）
 /// </summary>
-public class HeightAdjustButton : MonoBehaviour, IPointerClickHandler
+public class ManualAdjustButton : MonoBehaviour, IPointerClickHandler
 {
     [Header("UI Components")]
     [Tooltip("ボタンの背景画像")]
@@ -23,8 +23,8 @@ public class HeightAdjustButton : MonoBehaviour, IPointerClickHandler
     [Tooltip("デバッグ切り替えボタン")]
     public DebugToggleButton debugToggleButton;
 
-    [Tooltip("SpatialDebugUI")]
-    public SpatialDebugUI spatialDebugUI;
+    [Tooltip("ARSessionStateMonitor（位置再同期用）")]
+    public ARSessionStateMonitor arSessionStateMonitor;
 
     [Header("Button Color")]
     [Tooltip("ボタンの色")]
@@ -43,7 +43,7 @@ public class HeightAdjustButton : MonoBehaviour, IPointerClickHandler
             if (canvasGroup == null)
             {
                 canvasGroup = gameObject.AddComponent<CanvasGroup>();
-                Debug.Log("<color=yellow>HeightAdjustButton: CanvasGroupを自動追加しました</color>");
+                Debug.Log("<color=yellow>ManualAdjustButton: CanvasGroupを自動追加しました</color>");
             }
         }
 
@@ -104,10 +104,10 @@ public class HeightAdjustButton : MonoBehaviour, IPointerClickHandler
     public void OnPointerClick(PointerEventData eventData)
     {
         // 必ずログを出力（タップ検出の確認用）
-        Debug.Log($"<color=magenta>★★★ HeightAdjustButton: タップ検出！ ★★★</color>");
+        Debug.Log($"<color=magenta>★★★ ManualAdjustButton: タップ検出！ ★★★</color>");
 
-        // 高度補正を実行
-        ExecuteHeightAdjustment();
+        // 位置再同期を実行
+        ExecuteResync();
     }
 
     /// <summary>
@@ -120,22 +120,22 @@ public class HeightAdjustButton : MonoBehaviour, IPointerClickHandler
     }
 
     /// <summary>
-    /// 高度補正を実行
+    /// 位置再同期を実行
     /// </summary>
-    private void ExecuteHeightAdjustment()
+    private void ExecuteResync()
     {
-        if (spatialDebugUI == null)
+        if (arSessionStateMonitor == null)
         {
-            Debug.LogWarning("HeightAdjustButton: spatialDebugUI が設定されていません");
+            Debug.LogWarning("ManualAdjustButton: arSessionStateMonitor が設定されていません");
             return;
         }
 
-        // SpatialDebugUI の公開メソッドを呼び出し
-        spatialDebugUI.ExecuteHeightAdjustment();
+        // ARSessionStateMonitor の手動再同期メソッドを呼び出し
+        arSessionStateMonitor.RequestManualResync();
 
         if (showDebugLog)
         {
-            Debug.Log("<color=cyan>HeightAdjustButton: 高度補正を実行しました</color>");
+            Debug.Log("<color=cyan>ManualAdjustButton: 位置再同期を実行しました</color>");
         }
     }
 
@@ -148,31 +148,31 @@ public class HeightAdjustButton : MonoBehaviour, IPointerClickHandler
 
         if (buttonImage == null)
         {
-            Debug.LogWarning("HeightAdjustButton: buttonImage が設定されていません");
+            Debug.LogWarning("ManualAdjustButton: buttonImage が設定されていません");
             hasError = true;
         }
 
         if (buttonText == null)
         {
-            Debug.LogWarning("HeightAdjustButton: buttonText が設定されていません");
+            Debug.LogWarning("ManualAdjustButton: buttonText が設定されていません");
             hasError = true;
         }
 
         if (debugToggleButton == null)
         {
-            Debug.LogWarning("HeightAdjustButton: debugToggleButton が設定されていません");
+            Debug.LogWarning("ManualAdjustButton: debugToggleButton が設定されていません");
             hasError = true;
         }
 
-        if (spatialDebugUI == null)
+        if (arSessionStateMonitor == null)
         {
-            Debug.LogWarning("HeightAdjustButton: spatialDebugUI が設定されていません");
+            Debug.LogWarning("ManualAdjustButton: arSessionStateMonitor が設定されていません");
             hasError = true;
         }
 
         if (!hasError && showDebugLog)
         {
-            Debug.Log("<color=green>HeightAdjustButton: 全ての参照が正しく設定されています</color>");
+            Debug.Log("<color=green>ManualAdjustButton: 全ての参照が正しく設定されています</color>");
         }
     }
 }
