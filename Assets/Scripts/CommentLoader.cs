@@ -283,7 +283,9 @@ public class CommentLoader : MonoBehaviour
 
         // ユーザーの距離データを取得
         float userDistance = -1f;
-        if (currentInfo.ハードウェア距離 >= 0 && currentInfo.ハードウェア距離 <= 4f)
+        float threshold = spatialDataProvider != null ? spatialDataProvider.hardwareDistanceThreshold : 4f;
+
+        if (currentInfo.ハードウェア距離 >= 0 && currentInfo.ハードウェア距離 <= threshold)
         {
             userDistance = currentInfo.ハードウェア距離;
         }

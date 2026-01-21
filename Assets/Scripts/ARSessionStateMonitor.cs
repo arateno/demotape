@@ -24,6 +24,7 @@ public class ARSessionStateMonitor : MonoBehaviour
 
     private ARSessionState previousState;
     private bool wasApplicationPaused = false;
+    private bool isManualResyncInProgress = false;
 
     void Start()
     {
@@ -157,8 +158,15 @@ public class ARSessionStateMonitor : MonoBehaviour
             Debug.Log("<color=cyan>ARSession再開を検知</color>");
         }
 
+        // 手動リセット後のSessionTracking復帰の場合（補正ボタン）
+        if (isManualResyncInProgress)
+        {
+            Debug.Log("<color=green>手動リセット後のARSession再開 - Geospatial APIの位置確立を待機中...</color>");
+            isManualResyncInProgress = false;
+            // SpatialDataProviderが精度確立を検知して自動的にCesium同期を行う
+        }
         // スリープ復帰によるSessionTracking復帰の場合
-        if (wasApplicationPaused && autoResyncOnResume && arCesiumCoordinator != null)
+        else if (wasApplicationPaused && autoResyncOnResume && arCesiumCoordinator != null)
         {
             Debug.Log("<color=magenta>★ ARSession再開検知: 位置再同期を実行します</color>");
             arCesiumCoordinator.RequestResync();
@@ -166,22 +174,38 @@ public class ARSessionStateMonitor : MonoBehaviour
     }
 
     /// <summary>
-    /// 手動で再同期を要求
+    /// 手動で再同期を要求（補正ボタン用）
+    /// ARSessionをリセットしてGeospatial APIサーバーに再問い合わせを行う
     /// </summary>
     public void RequestManualResync()
     {
-        if (arCesiumCoordinator != null)
+        if (arSession == null)
         {
-            Debug.Log("<color=magenta>★ 手動再同期を実行します</color>");
-
-            // 通知ログ：手動再同期
-            NotificationLog.AddLog("手動補正ボタン押下");
-
-            arCesiumCoordinator.RequestResync();
+            Debug.LogError("ARSessionStateMonitor: ARSession が設定されていません");
+            return;
         }
-        else
+
+        if (arCesiumCoordinator == null)
         {
             Debug.LogWarning("ARSessionStateMonitor: ARCesiumCoordinator が設定されていません");
+            return;
         }
+
+        Debug.Log("<color=magenta>★ 手動再同期を実行します（ARSession Reset → Geospatial API再問い合わせ）</color>");
+
+        // 通知ログ：手動補正ボタン押下
+        NotificationLog.AddLog("手動補正ボタン押下");
+
+        // 通知ログ：再同期開始（Geospatial API再問い合わせ開始）
+        NotificationLog.AddLog("再同期開始 (Geospatial API)");
+
+        // Cesium側のフラグをリセット
+        arCesiumCoordinator.ResetSyncFlags();
+
+        // ARSessionをリセット（Geospatial APIがサーバーに再問い合わせを行う）
+        isManualResyncInProgress = true;
+        arSession.Reset();
+
+        Debug.Log("<color=yellow>ARSession.Reset() 実行完了 - Geospatial APIが再初期化されます</color>");
     }
 }

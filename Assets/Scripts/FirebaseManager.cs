@@ -132,71 +132,128 @@ public class FirebaseManager : MonoBehaviour
             int precision = Geohash.GetPrecisionForRadius(radiusMeters);
             string centerGeohash = Geohash.Encode(latitude, longitude, precision);
 
+            // クエリに使用するgeohash配列（現在のgeohashのみ）
+            string[] geohashes = new string[] { centerGeohash };
+
             if (showDebugLog)
             {
                 Debug.Log($"位置情報クエリ: 中心({latitude:F6}, {longitude:F6}), 半径{radiusMeters}m, Geohash精度{precision}");
                 Debug.Log($"中心Geohash: {centerGeohash}");
             }
 
-            // Geohashの範囲クエリ
-            // 前方一致でクエリ（centerGeohashで始まるドキュメントを取得）
-            Query query = db.Collection("comments")
-                .WhereGreaterThanOrEqualTo("geohash", centerGeohash)
-                .WhereLessThan("geohash", GetGeohashUpperBound(centerGeohash))
-                .OrderBy("geohash")
-                .Limit(limit);
+            return await GetNearbyCommentsByGeohashesAsync(latitude, longitude, radiusMeters, geohashes, limit);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"FirebaseManager: コメント取得エラー: {e.Message}");
+            return new List<CommentData>();
+        }
+    }
 
-            QuerySnapshot snapshot = await query.GetSnapshotAsync();
+    /// <summary>
+    /// 指定位置の近くのコメントを取得（複数Geohashベース）
+    /// </summary>
+    /// <param name="latitude">中心の緯度</param>
+    /// <param name="longitude">中心の経度</param>
+    /// <param name="radiusMeters">検索半径（メートル）</param>
+    /// <param name="geohashes">検索するGeohash配列</param>
+    /// <param name="limit">最大取得件数</param>
+    public async Task<List<CommentData>> GetNearbyCommentsByGeohashesAsync(
+        double latitude,
+        double longitude,
+        double radiusMeters,
+        string[] geohashes,
+        int limit = 50)
+    {
+        if (!isInitialized)
+        {
+            Debug.LogError("FirebaseManager: Firebase未初期化");
+            return new List<CommentData>();
+        }
 
-            List<CommentData> comments = new List<CommentData>();
+        try
+        {
+            List<CommentData> allComments = new List<CommentData>();
+            HashSet<string> seenCommentIds = new HashSet<string>(); // 重複排除用
             int totalFetched = 0;
             int filteredCount = 0;
 
-            foreach (DocumentSnapshot document in snapshot.Documents)
+            // 各Geohashに対してクエリを実行
+            foreach (string geohash in geohashes)
             {
-                if (document.Exists)
+                // 空のgeohashはスキップ
+                if (string.IsNullOrEmpty(geohash))
                 {
-                    Dictionary<string, object> data = document.ToDictionary();
+                    continue;
+                }
 
-                    // CommentDataオブジェクトを直接作成（コンストラクタを使わない）
-                    CommentData comment = new CommentData();
-                    comment.comment = data.ContainsKey("comment") ? data["comment"].ToString() : "";
-                    comment.latitude = data.ContainsKey("latitude") ? System.Convert.ToDouble(data["latitude"]) : 0;
-                    comment.longitude = data.ContainsKey("longitude") ? System.Convert.ToDouble(data["longitude"]) : 0;
-                    comment.altitude = data.ContainsKey("altitude") ? System.Convert.ToDouble(data["altitude"]) : 0;
-                    comment.heading = data.ContainsKey("heading") ? System.Convert.ToSingle(data["heading"]) : 0;
-                    comment.pitch = data.ContainsKey("pitch") ? System.Convert.ToSingle(data["pitch"]) : 0;
-                    comment.projectionDistance = data.ContainsKey("projectionDistance") ? System.Convert.ToSingle(data["projectionDistance"]) : 0;
-                    comment.geohash = data.ContainsKey("geohash") ? data["geohash"].ToString() : "";
-                    comment.timestamp = data.ContainsKey("timestamp") ? data["timestamp"].ToString() : "";
-                    comment.userId = data.ContainsKey("userId") ? data["userId"].ToString() : "anonymous";
-                    comment.commentId = data.ContainsKey("commentId") ? data["commentId"].ToString() : "";
+                if (showDebugLog)
+                {
+                    Debug.Log($"Geohash検索: {geohash}");
+                }
 
-                    totalFetched++;
+                // Geohashの範囲クエリ
+                Query query = db.Collection("comments")
+                    .WhereGreaterThanOrEqualTo("geohash", geohash)
+                    .WhereLessThan("geohash", GetGeohashUpperBound(geohash))
+                    .OrderBy("geohash")
+                    .Limit(limit);
 
-                    // 距離フィルタ: 指定半径以内のコメントだけ残す
-                    double distance = GeoUtils.CalculateDistance(
-                        latitude, longitude,
-                        comment.latitude, comment.longitude
-                    );
+                QuerySnapshot snapshot = await query.GetSnapshotAsync();
 
-                    if (distance <= radiusMeters)
+                foreach (DocumentSnapshot document in snapshot.Documents)
+                {
+                    if (document.Exists)
                     {
-                        comments.Add(comment);
-                    }
-                    else
-                    {
-                        filteredCount++;
+                        Dictionary<string, object> data = document.ToDictionary();
+
+                        // CommentDataオブジェクトを直接作成（コンストラクタを使わない）
+                        CommentData comment = new CommentData();
+                        comment.comment = data.ContainsKey("comment") ? data["comment"].ToString() : "";
+                        comment.latitude = data.ContainsKey("latitude") ? System.Convert.ToDouble(data["latitude"]) : 0;
+                        comment.longitude = data.ContainsKey("longitude") ? System.Convert.ToDouble(data["longitude"]) : 0;
+                        comment.altitude = data.ContainsKey("altitude") ? System.Convert.ToDouble(data["altitude"]) : 0;
+                        comment.heading = data.ContainsKey("heading") ? System.Convert.ToSingle(data["heading"]) : 0;
+                        comment.pitch = data.ContainsKey("pitch") ? System.Convert.ToSingle(data["pitch"]) : 0;
+                        comment.projectionDistance = data.ContainsKey("projectionDistance") ? System.Convert.ToSingle(data["projectionDistance"]) : 0;
+                        comment.geohash = data.ContainsKey("geohash") ? data["geohash"].ToString() : "";
+                        comment.timestamp = data.ContainsKey("timestamp") ? data["timestamp"].ToString() : "";
+                        comment.userId = data.ContainsKey("userId") ? data["userId"].ToString() : "anonymous";
+                        comment.commentId = data.ContainsKey("commentId") ? data["commentId"].ToString() : "";
+
+                        // 重複チェック
+                        if (seenCommentIds.Contains(comment.commentId))
+                        {
+                            continue; // 既に追加済みならスキップ
+                        }
+
+                        totalFetched++;
+
+                        // 距離フィルタ: 指定半径以内のコメントだけ残す
+                        double distance = GeoUtils.CalculateDistance(
+                            latitude, longitude,
+                            comment.latitude, comment.longitude
+                        );
+
+                        if (distance <= radiusMeters)
+                        {
+                            allComments.Add(comment);
+                            seenCommentIds.Add(comment.commentId);
+                        }
+                        else
+                        {
+                            filteredCount++;
+                        }
                     }
                 }
             }
 
             if (showDebugLog)
             {
-                Debug.Log($"<color=cyan>近くのコメント取得: Firestore取得={totalFetched}件, 距離フィルタ後={comments.Count}件 (除外={filteredCount}件)</color>");
+                Debug.Log($"<color=cyan>近くのコメント取得: Firestore取得={totalFetched}件, 距離フィルタ後={allComments.Count}件 (除外={filteredCount}件)</color>");
             }
 
-            return comments;
+            return allComments;
         }
         catch (System.Exception e)
         {

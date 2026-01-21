@@ -236,11 +236,12 @@ public class CommentInputManager : MonoBehaviour
             return;
         }
 
-        // 投射距離の計算: H距離が有効で4m以下ならH、そうでなければS
+        // 投射距離の計算: H距離が有効で閾値以下ならH、そうでなければS
         // 最大値は60mに制限
         float projectionDistance = -1f;
+        float threshold = spatialDataProvider != null ? spatialDataProvider.hardwareDistanceThreshold : 4f;
 
-        if (info.ハードウェア距離 >= 0 && info.ハードウェア距離 <= 4f)
+        if (info.ハードウェア距離 >= 0 && info.ハードウェア距離 <= threshold)
         {
             projectionDistance = Mathf.Min(info.ハードウェア距離, 60f);
         }

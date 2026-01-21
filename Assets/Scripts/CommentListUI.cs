@@ -46,7 +46,7 @@ public class CommentListUI : MonoBehaviour
 
         if (commentLoader == null)
         {
-            commentListText.text = ApplyTextBackground("CommentLoader が見つかりません");
+            commentListText.text = "CommentLoader が見つかりません";
             return;
         }
 
@@ -57,12 +57,6 @@ public class CommentListUI : MonoBehaviour
 
         // フォーマットして表示
         string formattedText = FormatCommentList(comments);
-
-        // 文字背景を適用
-        if (enableTextBackground)
-        {
-            formattedText = ApplyTextBackground(formattedText);
-        }
 
         commentListText.text = formattedText;
     }
@@ -117,19 +111,19 @@ public class CommentListUI : MonoBehaviour
             CommentData comment = sortedComments[i];
 
             // HIT表示
-            string hitLabel = comment.isHit ? "HIT " : "    ";
+            string hitLabel = comment.isHit ? "HIT" : "   ";
 
-            // 最終表示時刻（HH:MM:ss.ss形式）
-            string timeLabel = "         ";
-            if (comment.lastDisplayTime.HasValue)
-            {
-                System.DateTime time = comment.lastDisplayTime.Value;
-                timeLabel = time.ToString("HH:mm:ss.ff");
-            }
+            // 投射点までの距離
+            string distanceLabel = comment.distanceToProjectionPoint >= 0
+                ? $"{comment.distanceToProjectionPoint:F1}m"
+                : "--.-m";
 
-            // 1行にまとめる
-            result += $"{hitLabel} {timeLabel} {comment.comment}\n";
+            // 1行にまとめる: <HIT> <コメント内容> <投射点までの距離>
+            result += $"{hitLabel} {comment.comment} {distanceLabel}\n";
         }
+
+        // 全体をff4f00色で囲む
+        result = $"<color=#ff4f00>{result}</color>";
 
         // 残りのコメント数を表示
         if (sortedComments.Count > maxDisplayComments)

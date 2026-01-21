@@ -24,6 +24,9 @@ public struct SpatialInfo
     public float 地面からの高度 { get; }    // 地面からの高度（下向きレイキャスト）
     public float 実測地上高 { get; }        // 実測地上高: H距離と仰角から計算した地面までの距離
 
+    // Geohash
+    public string[] Geohashes { get; }      // クエリに使用するGeohash配列（[0]=現在、[1]=前回）
+
     // 状態情報
     public bool IsAligned { get; }
     public EarthState EarthState { get; }
@@ -59,6 +62,7 @@ public struct SpatialInfo
         float softwareDistance,
         float groundHeight,
         float measuredGroundHeight,
+        string[] geohashes,
         bool isAligned,
         EarthState earthState)
     {
@@ -72,6 +76,7 @@ public struct SpatialInfo
         ソフトウェア距離 = softwareDistance;
         地面からの高度 = groundHeight;
         実測地上高 = measuredGroundHeight;
+        Geohashes = geohashes;
         IsAligned = isAligned;
         EarthState = earthState;
     }
@@ -86,6 +91,7 @@ public struct SpatialInfo
             0f, 0f,
             new AccuracyInfo(float.MaxValue, float.MaxValue, float.MaxValue),
             -1f, -1f, -1f, -1f,
+            new string[] { "", "" },
             false,
             state
         );

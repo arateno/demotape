@@ -230,7 +230,7 @@ ENU座標系のZ軸 = 北方向
 
 つまり、アプリ起動時の端末の向きによって、バグが発生したりしなかったりします。
 
-### 問題2: 方位角の取得方法の確認
+### 問題2: 方位角の取得方法の確認 ✅ 検証済み（問題なし）
 
 `SpatialDataProvider.cs` L140で方位角を取得：
 
@@ -242,6 +242,14 @@ float heading = pose.EunRotation.eulerAngles.y;
 これを `eulerAngles.y` で取得すると、**地理的な方位角**（0°=北、90°=東）が得られます。
 
 この方位角は**地理座標系基準**なので、Unity座標系とは独立しています。
+
+**実機検証結果（2026-01-21）:**
+- 北向き: 0°付近 ✅
+- 東向き: 90°付近 ✅
+- 南向き: 180°付近 ✅
+- 西向き: 270°付近 ✅
+
+ARCore の `EunRotation` はドキュメントでは「counterclockwise from north」と定義されていますが、Unity の `Quaternion.eulerAngles` を通すことで適切に変換され、期待通りの方位角を返すことが確認されました。**この実装に問題はありません。**
 
 ### 問題の本質
 
@@ -585,3 +593,106 @@ private void UpdateHitDetection3D(SpatialInfo currentInfo, DateTime now)
 3. HIT判定が**発生しない**ことを確認（修正前は誤ってHIT）
 4. 正しい方向（北向き）を向く
 5. HIT判定が**発生する**ことを確認
+
+---
+
+### 2026-01-21: 方位角取得方法の検証 ✅
+
+**検証内容:**
+`SpatialDataProvider.cs` で使用している `pose.EunRotation.eulerAngles.y` が正しい地理的方位角を返すか実機で検証しました。
+
+**検証手順:**
+1. SpatialDebugUI に方位角デバッグ情報を一時的に追加
+2. 実機で北・東・南・西の各方向を向いて値を確認
+3. 以下の値を比較：
+   - `pose.EunRotation.eulerAngles.y` (現在の実装)
+   - `(360° - eulerAngles.y) % 360°` (補正版)
+   - `pose.Heading` (廃止予定プロパティ)
+
+**検証結果:**
+現在の実装（`pose.EunRotation.eulerAngles.y`）が正しい方位角を返すことを確認：
+- 北向き: 0°付近 ✅
+- 東向き: 90°付近 ✅
+- 南向き: 180°付近 ✅
+- 西向き: 270°付近 ✅
+
+**結論:**
+- ✅ `pose.EunRotation.eulerAngles.y` の実装に問題なし
+- ✅ ARCore の EunRotation はドキュメント上「counterclockwise」定義だが、Unity の `Quaternion.eulerAngles` を通すことで適切に変換されている
+- ✅ 修正不要と判断
+
+**対応:**
+- デバッグコードを削除
+- ドキュメントに検証結果を記載
+
+---
+
+### 2026-01-21: 仰角取得方法の潜在的な問題 ⚠️ 様子見
+
+**問題の概要:**
+`SpatialDataProvider.cs` L244-259 の `GetCameraPitch()` メソッドで、Unity座標系のカメラ角度を直接使用している可能性がある。
+
+**現在の実装:**
+```csharp
+private float GetCameraPitch()
+{
+    if (mainCamera == null)
+    {
+        return 0f;
+    }
+
+    float pitch = mainCamera.transform.eulerAngles.x;
+
+    // 0-360度を-180~180度に変換
+    if (pitch > 180f)
+    {
+        pitch -= 360f;
+    }
+
+    return pitch;
+}
+```
+
+**懸念点:**
+- `mainCamera.transform.eulerAngles.x` は **Unity座標系**（ARセッション座標系）のX軸回転角
+- 地理座標系の仰角（水平面から上下の角度）とは異なる可能性がある
+- ARセッション開始時の端末の姿勢によって、Unity座標系と地理座標系のずれが生じる可能性
+
+**方位角との違い:**
+- **方位角**: 水平面での回転（Y軸周り）→ 重力方向を基準とするため比較的安定
+- **仰角**: 垂直面での回転（X軸周り）→ ARセッション座標系の定義に**より強く依存**
+
+**理論的に正しい実装:**
+```csharp
+// 案1: EunRotation から方向ベクトルを計算
+Vector3 forward = pose.EunRotation * Vector3.forward;
+float pitch = Mathf.Asin(forward.y) * Mathf.Rad2Deg;
+
+// 案2: EunRotation のオイラー角から取得（要検証）
+float pitch = pose.EunRotation.eulerAngles.x;
+if (pitch > 180f) pitch -= 360f;
+```
+
+**なぜ「様子見」と判断したか:**
+1. **実用上問題が報告されていない**: 現在のアプリ運用で仰角に関する不具合報告なし
+2. **許容範囲内の誤差**: 仰角が多少ずれても、HIT判定の距離整合性チェック（0～1.2倍）でカバーされている可能性
+3. **検証コストとリスク**: 方位角の検証で主要な問題（Unity座標系とENU座標系の混在）は解決済み
+
+**今後の対応方針:**
+- コメントのHIT判定に問題が発生した場合、この仰角取得を疑う
+- 以下の症状が出た場合は検証を実施：
+  - 上下方向を向いた時にコメントが表示されない
+  - ARセッション開始時の端末姿勢によってHIT判定の精度が変わる
+  - 仰角が大きい場所（高所・低所）でのコメント表示に問題がある
+
+**検証方法（必要になった場合）:**
+1. SpatialDebugUI にデバッグ表示を追加
+2. 以下を比較：
+   - `mainCamera.transform.eulerAngles.x` (現在の実装)
+   - `pose.EunRotation * Vector3.forward` から計算した仰角
+3. 実機で水平・上向き・下向きを確認：
+   - 水平: 0°付近
+   - 上45°: +45°付近
+   - 下45°: -45°付近
+
+**ステータス:** ⚠️ 潜在的な問題として記録。実用上の問題が発生するまで様子見。

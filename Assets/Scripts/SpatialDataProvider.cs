@@ -22,6 +22,9 @@ public class SpatialDataProvider : MonoBehaviour
     [Tooltip("最小精度（メートル）。この値以下で位置合わせを開始")]
     public float minAccuracy = 10f;
 
+    [Tooltip("ハードウェア距離の閾値（メートル）。この値以下の場合はH距離を使用、超える場合はS距離を使用")]
+    public float hardwareDistanceThreshold = 4f;
+
     [Header("Debug")]
     [Tooltip("デバッグログを表示")]
     public bool showDebugLog = true;
@@ -29,6 +32,10 @@ public class SpatialDataProvider : MonoBehaviour
     // 現在の空間データ
     private SpatialInfo currentSpatialInfo;
     private bool isAligned = false;
+    private bool hasNotifiedAlignment = false; // 通知済みフラグ（ARSessionリセット対応）
+
+    // Geohash管理
+    private string previousGeohash = ""; // 前回のgeohash
 
     // キャッシュされた参照
     private Camera mainCamera;
@@ -103,6 +110,12 @@ public class SpatialDataProvider : MonoBehaviour
                 Debug.LogWarning($"SpatialDataProvider: Earth State: {earthState}");
             }
             currentSpatialInfo = SpatialInfo.CreateUnavailable(earthState);
+
+            // EarthStateが無効になった場合、アライメントフラグと通知フラグをリセット
+            // （ARSessionリセット時に再度通知を出すため）
+            isAligned = false;
+            hasNotifiedAlignment = false;
+
             return;
         }
 
@@ -118,16 +131,34 @@ public class SpatialDataProvider : MonoBehaviour
             {
                 Debug.Log($"SpatialDataProvider: Waiting for better accuracy: {pose.HorizontalAccuracy:F2}m");
             }
+
+            // 精度が落ちた場合、通知フラグをリセット（再度精度が確立したら通知を出すため）
+            if (isAligned)
+            {
+                hasNotifiedAlignment = false;
+            }
         }
         else if (!isAligned)
         {
             // 初回アライメント達成
             isAligned = true;
+            hasNotifiedAlignment = true;
             Debug.Log($"<color=green>✅ AR位置合わせ完了!</color>");
             Debug.Log($"位置: ({pose.Latitude:F6}, {pose.Longitude:F6}, {pose.Altitude:F2}m)");
             Debug.Log($"精度: {pose.HorizontalAccuracy:F2}m");
 
             // 通知ログ：Geospatial API取得完了
+            NotificationLog.AddLog($"Geospatial API 取得完了 (精度:{pose.HorizontalAccuracy:F1}m)");
+        }
+        else if (isAligned && !hasNotifiedAlignment)
+        {
+            // ARSessionリセット後の再アライメント達成
+            hasNotifiedAlignment = true;
+            Debug.Log($"<color=green>✅ 再アライメント完了!</color>");
+            Debug.Log($"位置: ({pose.Latitude:F6}, {pose.Longitude:F6}, {pose.Altitude:F2}m)");
+            Debug.Log($"精度: {pose.HorizontalAccuracy:F2}m");
+
+            // 通知ログ：Geospatial API取得完了（再取得時）
             NotificationLog.AddLog($"Geospatial API 取得完了 (精度:{pose.HorizontalAccuracy:F1}m)");
         }
 
@@ -150,6 +181,28 @@ public class SpatialDataProvider : MonoBehaviour
             (float)pose.OrientationYawAccuracy
         );
 
+        // Geohashを生成（クエリで使用する精度7を使用）
+        string currentGeohash = Geohash.Encode(pose.Latitude, pose.Longitude, 7);
+
+        // Geohash配列を作成
+        string[] geohashes;
+        if (!string.IsNullOrEmpty(previousGeohash) && currentGeohash != previousGeohash)
+        {
+            // 現在と前回が異なる場合、両方を配列に入れる
+            geohashes = new string[] { currentGeohash, previousGeohash };
+        }
+        else
+        {
+            // 同じ場合または前回が空の場合、現在のみを配列に入れる
+            geohashes = new string[] { currentGeohash, "" };
+        }
+
+        // 前回のgeohashを更新（現在のgeohashが前回と異なる場合のみ）
+        if (currentGeohash != previousGeohash)
+        {
+            previousGeohash = currentGeohash;
+        }
+
         // 空間情報構造体を作成
         currentSpatialInfo = new SpatialInfo(
             pose.Latitude,
@@ -162,6 +215,7 @@ public class SpatialDataProvider : MonoBehaviour
             softwareDistance,
             groundHeight,
             measuredGroundHeight,
+            geohashes,
             isAligned && meetsAccuracyThreshold,
             earthState
         );

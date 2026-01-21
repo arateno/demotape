@@ -97,3 +97,5 @@ InitTestScene*.unity*
 
 # macOS
 .DS_Store
+Assets/Firebase/
+Assets/ExternalDependencyManager/

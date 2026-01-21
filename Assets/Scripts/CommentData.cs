@@ -26,6 +26,9 @@ public class CommentData
     [NonSerialized]
     public DateTime? lastDisplayTime = null;  // 最終表示時刻
 
+    [NonSerialized]
+    public float distanceToProjectionPoint = -1f;  // ユーザーからコメント投射点までの距離（メートル）
+
     /// <summary>
     /// デフォルトコンストラクタ（DBからの読み込み用）
     /// </summary>

@@ -69,6 +69,10 @@ public class CommentHitDetector3D
             // ユーザーからコメント投射点へのベクトル
             Vector3 toTarget = commentProjectionPoint;
 
+            // 投射点までの距離を保存（デバッグ表示用）
+            float targetDist = toTarget.magnitude;
+            comment.distanceToProjectionPoint = targetDist;
+
             // 1. 距離判定（二乗のまま比較）
             float distSq = toTarget.sqrMagnitude;
             float viewDistanceSq = viewDistance * viewDistance;
@@ -88,7 +92,6 @@ public class CommentHitDetector3D
                 // ユーザーの距離が無効な場合、デフォルト値を使用
                 float effectiveUserDistance = userDistance > 0f ? userDistance : defaultUserDistance;
 
-                float targetDist = toTarget.magnitude;
                 // 許容範囲: 0～1.2倍（直近でも視界に入るため下限なし）
                 bool distanceMatch = targetDist <= effectiveUserDistance * 1.2f;
 

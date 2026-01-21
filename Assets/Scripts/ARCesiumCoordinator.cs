@@ -379,4 +379,14 @@ public class ARCesiumCoordinator : MonoBehaviour
         return spatialDataProvider.IsAligned && hasSetOrigin;
     }
 
+    /// <summary>
+    /// 同期フラグをリセット（ARSessionリセット時に使用）
+    /// </summary>
+    public void ResetSyncFlags()
+    {
+        Debug.Log("<color=yellow>ARCesiumCoordinator: 同期フラグをリセット</color>");
+        hasSetOrigin = false;
+        hasLoggedFirstSync = false;
+    }
+
 }

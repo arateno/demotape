@@ -125,13 +125,14 @@ public class SpatialDebugUI : MonoBehaviour
             ? $"{info.ハードウェア距離:F1}m"
             : "---";
 
-        // 投射距離のロジック: H距離が有効で5m以下ならH、そうでなければS、どちらも無効なら非表示
+        // 投射距離のロジック: H距離が有効で閾値以下ならH、そうでなければS、どちらも無効なら非表示
         string projectionDistanceInfo = "";
         float projectionDistance = -1f;
+        float threshold = spatialDataProvider != null ? spatialDataProvider.hardwareDistanceThreshold : 4f;
 
-        if (info.ハードウェア距離 >= 0 && info.ハードウェア距離 <= 5f)
+        if (info.ハードウェア距離 >= 0 && info.ハードウェア距離 <= threshold)
         {
-            // H距離が5m以下の場合
+            // H距離が閾値以下の場合
             projectionDistance = info.ハードウェア距離;
         }
         else if (info.ソフトウェア距離 >= 0)
@@ -166,6 +167,15 @@ public class SpatialDebugUI : MonoBehaviour
         // Cesium位置合わせ状態
         string cesiumAlignedText = info.IsAligned ? "完了" : "未完了";
 
+        // Geohash表示（空行を開けて一番下に配置）
+        string geohashInfo = "";
+        if (info.Geohashes != null && info.Geohashes.Length >= 2)
+        {
+            string current = !string.IsNullOrEmpty(info.Geohashes[0]) ? info.Geohashes[0] : "---";
+            string previous = !string.IsNullOrEmpty(info.Geohashes[1]) ? info.Geohashes[1] : "---";
+            geohashInfo = $"\n\ngeohash: {current}, {previous}";
+        }
+
         // 完全なデバッグ文字列を構築
         return
             $"緯度, 経度: {info.緯度:F6}, {info.経度:F6}\n" +
@@ -176,7 +186,8 @@ public class SpatialDebugUI : MonoBehaviour
             projectionDistanceInfo +
             cesiumGroundHeightInfo +
             $"実測地上高: {実測地上高Text}\n" +
-            $"Cesium位置合わせ: {cesiumAlignedText}";
+            $"Cesium位置合わせ: {cesiumAlignedText}" +
+            geohashInfo;
     }
 
     /// <summary>
