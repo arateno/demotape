@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// DEMOTAPE Firestore rules.
+// Deploy:  firebase deploy --only firestore:rules   (run from ./firebase)
+// Requires the "Anonymous" sign-in provider to be enabled in Firebase Auth —
+// the app signs in anonymously on launch.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isNum(v) { return v is int || v is float; }
+    function inRange(v, lo, hi) { return isNum(v) && v >= lo && v <= hi; }
+
+    function validNewComment(d) {
+      return d.keys().hasAll(['comment', 'commentId', 'userId', 'latitude', 'longitude',
+                              'altitude', 'heading', 'pitch', 'elevation',
+                              'projectionDistance', 'geohash', 'schemaVersion', 'timestamp'])
+          && d.keys().hasOnly(['comment', 'commentId', 'userId', 'latitude', 'longitude',
+                               'altitude', 'heading', 'pitch', 'elevation',
+                               'projectionDistance', 'depthSource', 'geohash',
+                               'schemaVersion', 'timestamp'])
+          && d.comment is string && d.comment.size() > 0 && d.comment.size() <= 120
+          && d.commentId is string && d.commentId.size() == 32
+          && d.userId == request.auth.uid
+          && inRange(d.latitude, -90, 90)
+          && inRange(d.longitude, -180, 180)
+          && inRange(d.altitude, -1000, 10000)
+          && inRange(d.heading, 0, 360)
+          && inRange(d.pitch, -90, 90)
+          && inRange(d.elevation, -90, 90)
+          && (d.projectionDistance == -1 || inRange(d.projectionDistance, 0, 150))
+          && (!('depthSource' in d) || d.depthSource == null || d.depthSource is string)
+          && d.geohash is string && d.geohash.size() == 9
+          && d.schemaVersion == 2
+          && d.timestamp == request.time;
+    }
+
+    match /comments/{docId} {
+      // Comments are public to every signed-in (incl. anonymous) app user.
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && validNewComment(request.resource.data);
+      // Authors may delete their own comments; nobody edits.
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
