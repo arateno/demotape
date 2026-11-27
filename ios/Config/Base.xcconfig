@@ -1,0 +1,22 @@
+// Base build settings for the Demotape app target (all configurations).
+// Local secrets live in Secrets.xcconfig (git-ignored); see Secrets.example.xcconfig.
+
+PRODUCT_BUNDLE_IDENTIFIER = net.uebit.arateno.demotape
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+TARGETED_DEVICE_FAMILY = 1
+SWIFT_VERSION = 5.0
+ENABLE_BITCODE = NO
+CLANG_ENABLE_MODULES = YES
+CLANG_MODULES_AUTOLINK = YES
+
+// Required by the ARCore Swift package (Objective-C categories in static libs).
+OTHER_LDFLAGS = $(inherited) -ObjC
+
+// Overridden by Secrets.xcconfig. An empty key makes the app show a clear error state.
+ARCORE_API_KEY =
+DEVELOPMENT_TEAM =
+
+#include? "Secrets.xcconfig"

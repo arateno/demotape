@@ -1,0 +1,89 @@
+# XcodeGen spec — `cd ios && xcodegen generate` (or scripts/bootstrap.sh).
+name: Demotape
+options:
+  bundleIdPrefix: net.uebit.arateno
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: ja
+  xcodeVersion: "16.0"
+
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+packages:
+  ARCore:
+    url: https://github.com/google-ar/arcore-ios-sdk
+    minorVersion: 1.57.0
+  # ARCore 1.57 itself depends on firebase-ios-sdk 12.x — keep the major in sync.
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    majorVersion: 12.0.0
+  DemotapeCore:
+    path: Packages/DemotapeCore
+
+targets:
+  Demotape:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    sources:
+      - path: Demotape
+        excludes:
+          - "Resources/Models/**"
+          - "GoogleService-Info.plist"
+      # Optional: Depth Anything V2 (scripts/fetch_depth_model.sh). Xcode compiles the
+      # .mlpackage to DepthAnythingV2SmallF16.mlmodelc; the app loads it dynamically and
+      # runs without it (monocular depth disabled).
+      # VERIFY: with older XcodeGen versions the package may need `type: file` to be
+      # treated as a single file reference (kept explicit here).
+      - path: Demotape/Resources/Models/DepthAnythingV2SmallF16.mlpackage
+        optional: true
+        type: file
+        buildPhase: sources
+      # Optional: without it the app runs in offline mode (no Firestore).
+      - path: Demotape/GoogleService-Info.plist
+        optional: true
+        type: file
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.uebit.arateno.demotape
+        PRODUCT_NAME: Demotape
+        INFOPLIST_FILE: Demotape/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1"
+        OTHER_LDFLAGS: $(inherited) -ObjC
+        ENABLE_BITCODE: NO
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_STRICT_CONCURRENCY: minimal
+    dependencies:
+      - package: ARCore
+        product: ARCoreGARSession
+      - package: ARCore
+        product: ARCoreGeospatial
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseFirestore
+      - package: Firebase
+        product: FirebaseAuth
+      - package: DemotapeCore
+        product: DemotapeCore
+
+schemes:
+  Demotape:
+    build:
+      targets:
+        Demotape: all
+    run:
+      config: Debug
+    archive:
+      config: Release
