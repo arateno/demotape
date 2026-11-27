@@ -18,7 +18,9 @@ service cloud.firestore {
                                'altitude', 'heading', 'pitch', 'elevation',
                                'projectionDistance', 'depthSource', 'geohash',
                                'schemaVersion', 'timestamp'])
-          && d.comment is string && d.comment.size() > 0 && d.comment.size() <= 120
+          // The app limits comments to 120 grapheme clusters; rules count differently
+          // (emoji / ZWJ sequences are several units), so this is only an abuse cap.
+          && d.comment is string && d.comment.size() > 0 && d.comment.size() <= 1000
           && d.commentId is string && d.commentId.size() == 32
           && d.userId == request.auth.uid
           && inRange(d.latitude, -90, 90)
