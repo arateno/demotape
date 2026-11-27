@@ -49,6 +49,11 @@ open ios/Demotape.xcodeproj
 
 Signing & Capabilities で Team を選び、実機で実行してください。
 
+- Team は `ios/Config/Secrets.xcconfig` の `DEVELOPMENT_TEAM` に書いておくこともできます。
+- シミュレーターでは動きません。ARKit と VPS が必要なので、屋外の VPS 対応エリアで試してください。
+- モデルのダウンロードを省くときは `SKIP_MODEL=1 ./scripts/bootstrap.sh` を使います。
+- ファイルやモデルを追加したときは、`cd ios && xcodegen generate` でプロジェクトを再生成してください。
+
 ### CLI ビルド
 
 ```bash
