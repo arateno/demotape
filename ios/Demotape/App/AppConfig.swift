@@ -26,6 +26,8 @@ enum AppConfig {
     static let arcorePrivacyURL = URL(string: "https://www.google.com/policies/privacy/partners/")!
 
     static let depthModelName = "DepthAnythingV2SmallF16"
+    /// Bundle subdirectory of the `Resources/Models` folder reference (project.yml).
+    static let depthModelSubdirectory = "Models"
     static let maxFeaturePointAnchors = 300
     static let featurePointAnchorWeight: Double = 0.6
     static let streetscapeGridColumns = 5

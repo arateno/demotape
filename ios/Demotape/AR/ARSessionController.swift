@@ -1,3 +1,4 @@
+import ARCore
 import ARKit
 import Combine
 import CoreLocation
@@ -29,8 +30,15 @@ enum SessionIssue: Equatable {
 /// thread-safe). Per frame it only: updates ARCore, refreshes a value snapshot
 /// and — rate-limited by `PerformancePolicy` — performs raycasts / sampling and
 /// hands work to `DepthEngine`. `ARFrame`s are never retained.
+///
+/// The delegate conformances are `@preconcurrency`: ARKit (no `delegateQueue`)
+/// and CLLocationManager (created on the main thread) call back on the main
+/// thread, which the runtime then checks instead of the compiler rejecting the
+/// main-actor-isolated witnesses.
 @MainActor
-final class ARSessionController: NSObject, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
+final class ARSessionController: NSObject, ObservableObject,
+                                 @preconcurrency ARSessionDelegate,
+                                 @preconcurrency CLLocationManagerDelegate {
     private static let log = Logger(subsystem: "net.uebit.arateno.demotape", category: "ar-session")
 
     // MARK: Published (coarse state only — never per frame)
@@ -283,16 +291,18 @@ final class ARSessionController: NSObject, ObservableObject, ARSessionDelegate, 
         let camera = frame.camera
         let cameraTransform = camera.transform
 
-        // 1. ARCore (must see every frame).
+        // 1. ARCore (must see every frame). All GARSession calls below stay on this
+        //    (main) thread, the one that called `update(_:)`.
+        let gar = garSession
         var garFrame: GARFrame?
-        if let garSession = garSession {
-            garFrame = try? garSession.update(frame)
+        if let gar = gar {
+            garFrame = try? gar.update(frame)
         }
 
         // 2. Geospatial pose + localization gate.
         var pose: GeoCameraPose?
         var earthTracking = false
-        var earthState = garSession == nil ? "未初期化" : "---"
+        var earthState = gar == nil ? "未初期化" : "---"
         if let earth = garFrame?.earth {
             earthState = Self.describe(earth.earthState)
             if earth.earthState != .enabled {
@@ -300,22 +310,29 @@ final class ARSessionController: NSObject, ObservableObject, ARSessionDelegate, 
             } else if case .earthError = issue {
                 setIssue(.none)
             }
-            if earth.trackingState == .tracking, let transform = earth.cameraGeospatialTransform {
+            if earth.trackingState == .tracking, let cameraGeo = earth.cameraGeospatialTransform {
                 earthTracking = true
-                // VERIFY: `eastUpSouthQTarget` of the *camera* transform is assumed to
-                // rotate ARKit camera-frame vectors (sensor / landscape-right: +X right,
-                // +Y up, +Z back — same frame as `ARCamera.transform`) into EUS, as the
-                // contract (§3) states.
-                let q = transform.eastUpSouthQTarget
+                // Position + orientation come from converting ARKit's *own* camera
+                // transform (sensor landscape-right camera frame: +X right, +Y up,
+                // +Z back — the frame `CameraIntrinsics` and contract §3 use), so the
+                // resulting `eastUpSouthQTarget` provably maps that frame to EUS. The
+                // camera axes behind `cameraGeospatialTransform` (sensor vs display
+                // orientation) are not documented, and a 90° roll error there would
+                // break `CameraIntrinsics.project` and every occlusion lookup.
+                // Accuracies are taken from `cameraGeospatialTransform`; it is also
+                // the fallback if the conversion throws.
+                let converted = try? gar?.geospatialTransform(transform: cameraTransform)
+                let source = converted ?? cameraGeo
+                let q = source.eastUpSouthQTarget   // simd_quatf: imag = (x, y, z), real = w
                 pose = GeoCameraPose(
-                    coordinate: GeoCoordinate(latitude: transform.coordinate.latitude,
-                                              longitude: transform.coordinate.longitude,
-                                              altitude: transform.altitude),
-                    eastUpSouthFromCamera: Quat(x: Double(q.vector.x), y: Double(q.vector.y),
-                                                z: Double(q.vector.z), w: Double(q.vector.w)),
-                    horizontalAccuracy: transform.horizontalAccuracy,
-                    verticalAccuracy: transform.verticalAccuracy,
-                    yawAccuracyDegrees: transform.orientationYawAccuracy)
+                    coordinate: GeoCoordinate(latitude: source.coordinate.latitude,
+                                              longitude: source.coordinate.longitude,
+                                              altitude: source.altitude),
+                    eastUpSouthFromCamera: Quat(x: Double(q.imag.x), y: Double(q.imag.y),
+                                                z: Double(q.imag.z), w: Double(q.real)),
+                    horizontalAccuracy: cameraGeo.horizontalAccuracy,
+                    verticalAccuracy: cameraGeo.verticalAccuracy,
+                    yawAccuracyDegrees: cameraGeo.orientationYawAccuracy)
             }
         }
         let localized = gate.update(

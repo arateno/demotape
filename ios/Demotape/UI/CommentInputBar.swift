@@ -18,10 +18,14 @@ struct CommentInputBar: View {
         CommentSchema.maxTextLength - text.count
     }
 
+    private var placeholder: LocalizedStringKey {
+        canPost ? "コメントを入力" : "位置を特定するとコメントできます"
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             HStack(spacing: 8) {
-                TextField(canPost ? "コメントを入力" : "位置を特定するとコメントできます", text: $text)
+                TextField(placeholder, text: $text)
                     .font(.body)
                     .foregroundStyle(.primary)
                     .submitLabel(.send)

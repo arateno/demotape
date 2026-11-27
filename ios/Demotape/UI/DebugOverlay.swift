@@ -65,14 +65,18 @@ struct DebugOverlay: View {
                 Text("深度の可視化")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Text(model.monoDepthAvailable
-                     ? "相対深度マップ（赤＝近い／青＝遠い）と、Streetscape Geometry のメッシュを表示しています。"
-                     : "単眼深度モデルが未導入です。Streetscape Geometry のメッシュのみ表示しています。")
+                Text(depthDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var depthDescription: String {
+        model.monoDepthAvailable
+            ? "相対深度マップ（赤＝近い／青＝遠い）と、Streetscape Geometry のメッシュを表示しています。"
+            : "単眼深度モデルが未導入です。Streetscape Geometry のメッシュのみ表示しています。"
     }
 
     private var commentCard: some View {

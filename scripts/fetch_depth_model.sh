@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Downloads Apple's Core ML build of Depth Anything V2 Small (Float16, Apache-2.0)
 #   https://huggingface.co/apple/coreml-depth-anything-v2-small
-# into ios/Demotape/Resources/Models/ (git-ignored). The app builds and runs
-# without it; monocular depth is then simply disabled.
+# into ios/Demotape/Resources/Models/ (git-ignored). That directory is a folder
+# reference in ios/project.yml, so the package is bundled as-is on the next build
+# (no project regeneration needed) and compiled on the device at first launch.
+# The app builds and runs without it; monocular depth is then simply disabled.
 #
 # Usage: scripts/fetch_depth_model.sh [--force]
 set -euo pipefail

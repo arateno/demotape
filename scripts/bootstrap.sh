@@ -29,6 +29,7 @@ if [[ ! -f "$SECRETS" ]]; then
 fi
 if [[ ! -f "$PLIST" ]]; then
   echo "warning: $PLIST is missing — the app will run in offline mode (no Firestore)." >&2
+  echo "         (after adding it later, re-run this script or 'cd ios && xcodegen generate')" >&2
 fi
 
 # 3. Depth model (optional)

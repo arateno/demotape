@@ -44,7 +44,7 @@ All public types are value types unless noted; no global mutable state.
 |---|---|
 | Geodetic | WGS84. `altitude` = **ellipsoidal** height (what ARCore returns). Never mix in geoid/MSL. |
 | Local frame | **ENU**: `x = East, y = North, z = Up`, meters, right-handed. Computed via ECEF (not flat-earth). |
-| ARCore orientation | `GARGeospatialTransform.eastUpSouthQTarget`: rotates vectors from the **camera frame** to **EUS** (`x=East, y=Up, z=South`). |
+| ARCore orientation | `GARGeospatialTransform.eastUpSouthQTarget`: rotates vectors from the **camera frame** to **EUS** (`x=East, y=Up, z=South`). The app derives the camera pose with `garSession.geospatialTransform(transform: frame.camera.transform)` so the target frame is *by construction* ARKit's sensor camera frame (the axes behind `cameraGeospatialTransform` are not documented as sensor vs display). Accuracies come from `cameraGeospatialTransform`. |
 | Camera frame | ARKit/ARCore camera: `+X right, +Y up, +Z backward` in the **sensor (landscape-right) image orientation**. Forward = `-Z`. |
 | EUS ↔ ENU | `enu = (eus.x, -eus.z, eus.y)`; `eus = (enu.x, enu.z, -enu.y)` |
 | Heading | degrees `[0, 360)`, 0 = North, 90 = East (clockwise from north). Derived from the camera forward vector, **not** Euler angles. |

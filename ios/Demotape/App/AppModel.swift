@@ -317,7 +317,7 @@ final class AppModel: ObservableObject {
         lines.append(parts.joined(separator: " / "))
 
         if let fit = depth?.scaleFit {
-            var line = String(format: "スケール: %@ RMSE %.0f%% (n=%d)",
+            var line = String(format: "スケール: %@ RMSE %.0f%% (n=%ld)",
                               fit.model.rawValue, fit.relativeRMSE * 100, fit.inlierCount)
             if let ms = depth?.lastInferenceMilliseconds {
                 line += String(format: " / 推論 %.0f ms", ms)

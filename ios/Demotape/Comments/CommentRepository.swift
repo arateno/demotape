@@ -27,7 +27,9 @@ final class CommentRepository: ObservableObject {
     var onNotice: ((String) -> Void)?
 
     private let database: Firestore?
-    private var listeners: [String: ListenerRegistration] = [:]
+    /// Only touched on the main actor, plus once from `deinit` (nonisolated, but
+    /// nothing else can reference the object by then).
+    nonisolated(unsafe) private var listeners: [String: ListenerRegistration] = [:]
     private var rangeDocuments: [String: [String: Comment]] = [:]
     private var localComments: [String: Comment] = [:]
     private var center: GeoCoordinate?

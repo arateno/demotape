@@ -68,7 +68,7 @@ final class CommentStreamUIView: UIView {
         layout.prune(now: now)
         let height = image.size.height
         let placement = layout.place(key: "\(id)@\(now)", height: Double(height), at: now)
-        let duration = layout.config.duration
+        let duration = placement.duration
         guard duration > 0 else { return }
 
         // Lane 0 is the right-most column.
@@ -94,8 +94,12 @@ final class CommentStreamUIView: UIView {
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak item] in
-            guard let item = item else { return }
-            self?.recycle(item)
+            // Core Animation runs completion blocks on the main thread; the block
+            // type itself is not main-actor isolated.
+            MainActor.assumeIsolated {
+                guard let item = item else { return }
+                self?.recycle(item)
+            }
         }
         item.layer.add(animation, forKey: "stream")
         CATransaction.commit()
