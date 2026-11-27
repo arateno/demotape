@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Pure-Swift core: compiles and tests on Linux (cheap, fast).
+  core-linux:
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test (DemotapeCore)
+        run: swift test --package-path ios/Packages/DemotapeCore
+
+  # Python reference implementations of the core algorithms + Swift syntax lint.
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy pytest tree-sitter tree-sitter-swift
+      - name: pytest (tools/reference)
+        run: python -m pytest -q tools/reference
+      - name: Swift syntax lint
+        run: python tools/lint/swift_syntax_check.py ios
+
+  # Full iOS app build (no signing). Uses the real ARCore / Firebase SPM packages.
+  ios-build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: |
+          cp -n ios/Config/Secrets.example.xcconfig ios/Config/Secrets.xcconfig || true
+          xcodegen generate --spec ios/project.yml
+      - name: swift test (DemotapeCore, macOS)
+        run: swift test --package-path ios/Packages/DemotapeCore
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
+      - name: xcodebuild (generic iOS device, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/Demotape.xcodeproj \
+            -scheme Demotape \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build.log
+          if-no-files-found: ignore

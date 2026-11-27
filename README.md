@@ -20,7 +20,7 @@
 
 ## 必要なもの
 
-- macOS と Xcode 16 以降
+- macOS と Xcode 26 以降（UI に Liquid Glass を使うため。古い Xcode でもビルドはできますが、その場合は Material 表示になります）
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）
 - Geospatial 対応の iPhone（iOS 16 以降）。LiDAR はあれば使い、なくても動きます。
 - ARCore API キー（Google Cloud で「ARCore API」を有効化したもの）
