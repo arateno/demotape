@@ -445,7 +445,7 @@ final class ARSessionController: NSObject, ObservableObject,
     // MARK: Center measurements
 
     /// World-space unit direction of the ray through a normalized sensor-image point.
-    private func worldDirection(through point: NormalizedPoint, intrinsics: CameraIntrinsics,
+    private func worldDirection(through point: DemotapeCore.NormalizedPoint, intrinsics: CameraIntrinsics,
                                 cameraTransform: simd_float4x4) -> simd_float3 {
         let d = intrinsics.rayDirection(through: point)
         let world = cameraTransform * simd_float4(Float(d.x), Float(d.y), Float(d.z), 0)
@@ -520,7 +520,7 @@ final class ARSessionController: NSObject, ObservableObject,
         streetscapeHits.removeAll(keepingCapacity: true)
         for row in 0..<rows {
             for column in 0..<columns {
-                let point = NormalizedPoint(u: (Double(column) + 0.5) / Double(columns),
+                let point = DemotapeCore.NormalizedPoint(u: (Double(column) + 0.5) / Double(columns),
                                             v: (Double(row) + 0.5) / Double(rows))
                 let direction = worldDirection(through: point, intrinsics: intrinsics,
                                                cameraTransform: cameraTransform)
@@ -577,7 +577,7 @@ final class ARSessionController: NSObject, ObservableObject,
                 guard z.isFinite, valid.contains(z) else { continue }
                 let projected = camera.projectPoint(p, orientation: .landscapeRight,
                                                     viewportSize: resolution)
-                let point = NormalizedPoint(u: Double(projected.x / resolution.width),
+                let point = DemotapeCore.NormalizedPoint(u: Double(projected.x / resolution.width),
                                             v: Double(projected.y / resolution.height))
                 guard point.isInsideImage else { continue }
                 anchors.append(DepthAnchor(point: point, metricDepth: z,
