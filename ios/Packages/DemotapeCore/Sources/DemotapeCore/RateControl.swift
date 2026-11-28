@@ -67,6 +67,8 @@ public enum PerformancePolicy {
 }
 
 public struct RateGate {
+    /// Slack for floating-point timestamp differences (1 µs).
+    static let tolerance: TimeInterval = 1e-6
     private var last: TimeInterval?
 
     public init() {
@@ -83,7 +85,9 @@ public struct RateGate {
             return true
         }
         let elapsed = now - previous
-        if elapsed < 0 || elapsed >= interval {
+        // Tolerance: timestamps are Doubles, so e.g. 101.1 - 101.0 == 0.0999999999999943.
+        // Without it a job scheduled exactly on its cadence would skip a beat.
+        if elapsed < 0 || elapsed >= interval - RateGate.tolerance {
             last = now
             return true
         }
