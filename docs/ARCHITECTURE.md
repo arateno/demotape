@@ -267,7 +267,7 @@ public struct HitScheduler {
 
 ```swift
 public enum DepthSourceKind: String, Codable, CaseIterable {
-    case lidar, arRaycast, streetscape, monocular
+    case lidar, arRaycast, streetscape, monocular, featurePoint   // featurePoint added 2026-12 (§4.9)
 }
 
 public struct DepthMeasurement: Equatable {
@@ -412,6 +412,93 @@ public enum VerticalText {
     public static func glyphs(_ s: String, rotated: Set<Character> = defaultRotated) -> [(glyph: String, rotate: Bool)]
 }
 ```
+
+### 4.9 Transparent surfaces / glass (`Transparency.swift`) — added 2026-12
+
+Problem seen on device: with glass in front of the camera, LiDAR and ARKit plane
+raycasts return the **glass** distance. `DepthFusion` then picks that precise near
+hit and rejects the (correct) far evidence, and glass anchors also skew the
+monocular scale fit. Fix: compare glass-sensitive sources against *independent*
+evidence that glass does not fool, and fall back to the image depth.
+
+* Glass-sensitive kinds: `.lidar`, `.arRaycast` (ARKit plane / estimated-plane hits).
+* Independent kinds: `.featurePoint` (ARKit raw feature points — VIO triangulates the
+  textured scene *behind* clean glass), `.streetscape`, and the monocular range
+  computed from a fit that used **only independent anchors**.
+
+```swift
+// DepthSourceKind gains a case (appended, so existing raw values/order stay):
+//   case lidar, arRaycast, streetscape, monocular, featurePoint
+// DepthNoiseModel: featurePoint sigma = 0.05 + 0.03*r + 0.002*r*r, validRange 0.2...80.
+// Feature-point anchors MUST be tagged .featurePoint (they were .arRaycast).
+
+public struct TransparencyConfig: Equatable {
+    public var ratio: Double = 1.6            // far must exceed near * ratio ...
+    public var minGap: Double = 1.0           // ... and near + minGap (meters)
+    public var holdSeconds: TimeInterval = 1.5
+    public var centerRadius: Double = 0.12    // normalized radius around the image center
+    public var minCenterFeaturePoints: Int = 3
+    public init()
+}
+
+public enum TransparencyRule {
+    public static let glassSensitiveKinds: Set<DepthSourceKind>   // [.lidar, .arRaycast]
+    public static let independentKinds: Set<DepthSourceKind>      // [.featurePoint, .streetscape]
+    /// near (glass-sensitive) vs far (independent) ranges — same quantity (both range or both z).
+    public static func isTransparentHit(near: Double, far: Double, config: TransparencyConfig) -> Bool
+        // far > near * ratio && far - near > minGap, all finite and > 0
+    /// Median range of `.featurePoint` anchors within `centerRadius` of the image center
+    /// (z converted to range with `intrinsics.rangePerDepth`); nil if fewer than minCenterFeaturePoints.
+    public static func centerFeatureRange(anchors: [DepthAnchor], intrinsics: CameraIntrinsics,
+                                          config: TransparencyConfig) -> Double?
+    /// Drops glass-sensitive anchors that `independentFit` says are transparent hits at their pixel
+    /// (anchor.metricDepth vs independentFit.metricDepth(relative: map.sample(point))).
+    /// Keeps everything when `independentFit` is nil.
+    public static func filterAnchors(_ anchors: [DepthAnchor], map: RelativeDepthMap,
+                                     independentFit: ScaleFit?, config: TransparencyConfig)
+        -> (kept: [DepthAnchor], rejected: Int)
+}
+
+public struct TransparencyVerdict: Equatable {
+    public var isTransparent: Bool            // includes the hold period
+    public var nearRange: Double?             // min of the glass-sensitive center ranges
+    public var farEstimate: Double?           // median of the independent center ranges
+    public var evidence: [DepthSourceKind]    // kinds that formed farEstimate
+}
+
+public struct TransparencyDetector {
+    public var config: TransparencyConfig
+    public init(config: TransparencyConfig = TransparencyConfig())
+    public private(set) var isTransparent: Bool
+    /// `measurements`: center measurements of any kinds (lidar/arRaycast/streetscape/featurePoint/monocular).
+    /// The monocular one must come from the independent fit. Transparent when isTransparentHit(near:min, far:median);
+    /// stays transparent for `holdSeconds` after the last positive frame. Non-finite `now` → no state change.
+    public mutating func update(measurements: [DepthMeasurement], now: TimeInterval) -> TransparencyVerdict
+    public mutating func reset()
+}
+
+// MonocularScaleAligner gains a non-mutating fit (same algorithm as update, no EMA, no state):
+//     public func fit(map: RelativeDepthMap, anchors: [DepthAnchor]) -> ScaleFit?
+// HitResult gains `relativeBearingDegrees: Double` (−180...180, + = right/clockwise of the camera
+// heading; from forwardENU and the ENU offset, independent of device roll). Init param added last
+// with default 0 so existing call sites compile.
+```
+
+App wiring (DepthEngine, per mono job): independent anchors = kinds in `independentKinds`;
+`indep = aligner.fit(map, independentAnchors)`; `filterAnchors(all, map, indep)` → `aligner.update(map, kept)`.
+Center: detector gets lidar, arRaycast, streetscape, featurePoint (`centerFeatureRange`) and the monocular
+range from `indep` (fallback: `aligner.current`). If `verdict.isTransparent`, fusion excludes
+`glassSensitiveKinds`. HIT per-pixel lookup: if the snapshot is transparent, skip LiDAR; otherwise if LiDAR
+and mono both exist and `isTransparentHit(near: lidar, far: mono)`, use mono.
+
+### 4.10 Debug comment markers (app only)
+
+In the debug states, every loaded comment's projection point is drawn as a dot where the
+HIT logic thinks it is (same math as `HitDetector`): orange = HIT, white = in view and
+visible, gray ring = occluded; label = first characters + distance. Comments outside the
+image get edge counters on the left/right (from `relativeBearingDegrees`). Image → view
+mapping uses `ARFrame.displayTransform(for: .portrait, viewportSize:)` captured per frame
+while markers are shown. Updated ≤ 30 Hz, only while visible.
 
 ## 5. iOS app (ios/Demotape)
 
