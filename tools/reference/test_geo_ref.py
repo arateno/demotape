@@ -442,6 +442,35 @@ def test_fov_cone_and_distance_limits():
     assert not at(0.0, south=71.0).is_hit       # 121 m > maxViewDistance
 
 
+def test_relative_bearing():
+    # helper: (offset, forward) in ENU, only the horizontal (E, N) parts matter
+    assert relative_bearing_deg((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)) == pytest.approx(90.0, abs=1e-12)    # east of north-facing
+    assert relative_bearing_deg((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0)) == pytest.approx(-90.0, abs=1e-12)
+    assert relative_bearing_deg((0.0, -1.0, 0.0), (0.0, 1.0, 0.0)) == 180.0                             # behind
+    assert relative_bearing_deg((-0.0, -1.0, 0.0), (-0.0, 1.0, 0.0)) == 180.0                           # atan2 = -pi -> +180
+    assert relative_bearing_deg((0.0, 7.0, 0.0), (0.0, 1.0, 0.0)) == 0.0
+    assert relative_bearing_deg((0.0, 5.0, 0.0), (1.0, 0.0, 0.0)) == pytest.approx(-90.0, abs=1e-12)   # north of east-facing
+    assert relative_bearing_deg((-1.0, -1.0, 0.0), (0.0, 1.0, 0.0)) == pytest.approx(-135.0, abs=1e-12)
+    assert relative_bearing_deg((1.0, 1.0, 5.0), (0.0, 1.0, -3.0)) == pytest.approx(45.0, abs=1e-12)   # vertical parts ignored
+    assert relative_bearing_deg((0.0, 0.0, 5.0), (0.0, 1.0, 0.0)) == 0.0                                # target straight above
+    assert relative_bearing_deg((3.0, 0.0, 0.0), (0.0, 0.0, 1.0)) == 0.0                                # camera looking straight up
+    assert relative_bearing_deg((float("nan"), 1.0, 0.0), (0.0, 1.0, 0.0)) == 0.0
+
+    # through evaluate_hits: the projection point is 50 m north of OMIYA
+    c = decode_comment({"comment": "a", "commentId": "far", "latitude": OMIYA[0], "longitude": OMIYA[1],
+                        "altitude": 70, "heading": 0, "pitch": 0, "projectionDistance": 50})
+    def bearing(heading, elevation=0.0):
+        cam = CameraPose(OMIYA, look_quat(heading, elevation))
+        return evaluate_hits([c], cam, None, None, lambda n: None)[0].relative_bearing_deg
+    assert bearing(0.0) == pytest.approx(0.0, abs=1e-6)
+    assert bearing(270.0) == pytest.approx(90.0, abs=1e-6)      # facing west: north is to the right
+    assert bearing(90.0) == pytest.approx(-90.0, abs=1e-6)      # facing east: north is to the left
+    assert abs(bearing(180.0)) == pytest.approx(180.0, abs=1e-6)
+    assert bearing(300.0, 40.0) == pytest.approx(60.0, abs=1e-6)    # independent of elevation
+    assert bearing(30.0, -20.0) == pytest.approx(-30.0, abs=1e-6)
+    assert HitResult("x", True, 1.0, 0.0, None, False).relative_bearing_deg == 0.0
+
+
 def test_occlusion():
     c = decode_comment({"comment": "a", "commentId": "occ", "latitude": OMIYA[0], "longitude": OMIYA[1],
                         "altitude": 70, "heading": 0, "pitch": 0, "projectionDistance": 50})

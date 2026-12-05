@@ -134,37 +134,12 @@ public final class MonocularScaleAligner {
     /// `a` and `b` are blended with `smoothing`.
     @discardableResult
     public func update(map: RelativeDepthMap, anchors: [DepthAnchor]) -> ScaleFit? {
-        var rs: [Double] = []
-        var zs: [Double] = []
-        var ws: [Double] = []
-        for anchor in anchors {
-            let z = anchor.metricDepth
-            guard z.isFinite, MonocularScaleAligner.anchorDepthRange.contains(z) else { continue }
-            guard anchor.weight.isFinite, anchor.weight > 0 else { continue }
-            guard let sample = map.sample(anchor.point) else { continue }
-            let r = Double(sample)
-            guard r.isFinite else { continue }
-            rs.append(r)
-            zs.append(z)
-            ws.append(anchor.weight)
-        }
-        if rs.count < max(minAnchors, 2) { return nil }
-
-        var best: ScaleFit? = nil
-        let models: [RelativeDepthModel] = [.inverseDepth, .depth]
-        for model in models {
-            guard let fit = fitModel(model, rs: rs, zs: zs, ws: ws) else { continue }
-            if let b = best {
-                if fit.relativeRMSE < b.relativeRMSE { best = fit }
-            } else {
-                best = fit
-            }
-        }
-        guard let raw = best else { return nil }
+        guard let result = rawFit(map: map, anchors: anchors) else { return nil }
+        let raw = result.fit
 
         if raw.relativeRMSE <= maxAcceptableRelativeRMSE {
             if let cur = current, cur.model == raw.model {
-                let rMed = MonocularScaleAligner.median(rs)
+                let rMed = MonocularScaleAligner.median(result.rs)
                 var jump = true
                 if let pNew = raw.metricDepth(relative: rMed), let pCur = cur.metricDepth(relative: rMed) {
                     jump = abs(pNew - pCur) / pCur > MonocularScaleAligner.rescaleJump
@@ -184,6 +159,50 @@ public final class MonocularScaleAligner {
             }
         }
         return raw
+    }
+
+    /// The same robust fit `update` computes, but without the EMA and without
+    /// touching `current` (ARCHITECTURE.md §4.9: used for the fit over
+    /// independent anchors only). The result is NOT checked against
+    /// `maxAcceptableRelativeRMSE`; like `update`, it is the raw fit.
+    public func fit(map: RelativeDepthMap, anchors: [DepthAnchor]) -> ScaleFit? {
+        guard let result = rawFit(map: map, anchors: anchors) else { return nil }
+        return result.fit
+    }
+
+    /// Samples the anchors on `map` and fits both models, keeping the one with
+    /// the lower relative RMSE. Also returns the sampled network values (the
+    /// EMA in `update` needs their median). Reads no mutable state but the
+    /// tuning properties.
+    private func rawFit(map: RelativeDepthMap, anchors: [DepthAnchor]) -> (fit: ScaleFit, rs: [Double])? {
+        var rs: [Double] = []
+        var zs: [Double] = []
+        var ws: [Double] = []
+        for anchor in anchors {
+            let z = anchor.metricDepth
+            guard z.isFinite, MonocularScaleAligner.anchorDepthRange.contains(z) else { continue }
+            guard anchor.weight.isFinite, anchor.weight > 0 else { continue }
+            guard let sample = map.sample(anchor.point) else { continue }
+            let r = Double(sample)
+            guard r.isFinite else { continue }
+            rs.append(r)
+            zs.append(z)
+            ws.append(anchor.weight)
+        }
+        if rs.count < max(minAnchors, 2) { return nil }
+
+        var best: ScaleFit? = nil
+        let models: [RelativeDepthModel] = [.inverseDepth, .depth]
+        for model in models {
+            guard let candidate = fitModel(model, rs: rs, zs: zs, ws: ws) else { continue }
+            if let b = best {
+                if candidate.relativeRMSE < b.relativeRMSE { best = candidate }
+            } else {
+                best = candidate
+            }
+        }
+        guard let raw = best else { return nil }
+        return (fit: raw, rs: rs)
     }
 
     public func reset() {

@@ -42,6 +42,16 @@ final class DepthEngine {
     private var latestMapIntrinsics: CameraIntrinsics?
     private var lastCenter: CenterMeasurements?
     private var lastInferenceMilliseconds: Double?
+    // Glass handling (§4.9), also confined to `queue`.
+    private let transparencyConfig = TransparencyConfig()
+    private var transparencyDetector = TransparencyDetector()
+    /// Anchors of the last monocular job (image points are in that job's frame).
+    private var latestAnchors: [DepthAnchor] = []
+    private var latestAnchorsTime: TimeInterval?
+    private var latestAnchorsIntrinsics: CameraIntrinsics?
+    /// Fit of `latestMap` from glass-independent anchors only (nil when unusable).
+    private var independentFit: ScaleFit?
+    private var rejectedGlassAnchors = 0
 
     // MARK: - Main-thread API
 
@@ -131,6 +141,12 @@ final class DepthEngine {
             self.latestMapTime = nil
             self.latestMapIntrinsics = nil
             self.lastCenter = nil
+            self.latestAnchors = []
+            self.latestAnchorsTime = nil
+            self.latestAnchorsIntrinsics = nil
+            self.independentFit = nil
+            self.rejectedGlassAnchors = 0
+            self.transparencyDetector.reset()
         }
     }
 
@@ -145,8 +161,28 @@ final class DepthEngine {
         latestMap = map
         latestMapTime = job.timestamp
         latestMapIntrinsics = job.intrinsics
+        latestAnchors = job.anchors
+        latestAnchorsTime = job.timestamp
+        latestAnchorsIntrinsics = job.intrinsics
+        // A fit belongs to the map it was made on (the network output has no stable
+        // scale between inferences), so the previous independent fit is dropped.
+        independentFit = nil
+        rejectedGlassAnchors = 0
         if !job.anchors.isEmpty {
-            aligner.update(map: map, anchors: job.anchors)
+            // 1. Fit from evidence glass cannot fool (feature points, Streetscape).
+            let independent = job.anchors.filter { TransparencyRule.independentKinds.contains($0.kind) }
+            var indep = aligner.fit(map: map, anchors: independent)
+            if let fit = indep, !(fit.relativeRMSE <= aligner.maxAcceptableRelativeRMSE) {
+                // Too poor to overrule LiDAR / plane hits (also catches NaN).
+                indep = nil
+            }
+            // 2. Drop LiDAR / plane anchors that it says sit on glass, then fit as usual.
+            let (kept, rejected) = TransparencyRule.filterAnchors(job.anchors, map: map,
+                                                                 independentFit: indep,
+                                                                 config: transparencyConfig)
+            aligner.update(map: map, anchors: kept)
+            independentFit = indep
+            rejectedGlassAnchors = rejected
         }
         publish(timestamp: job.timestamp)
     }
@@ -163,31 +199,80 @@ final class DepthEngine {
         let center = lastCenter.flatMap { abs(timestamp - $0.timestamp) <= 1.0 ? $0 : nil }
         let intrinsics = center?.intrinsics ?? latestMapIntrinsics
         let horizontalAccuracy = center?.geoHorizontalAccuracy
-        let fitError = aligner.current?.relativeRMSE
-
-        // Monocular center range from the aligned map (only while the map is fresh).
-        var monocular: Double?
+        // Monocular center range from the aligned map (only while the map is fresh):
+        // once from the smoothed fit, once from the glass-independent fit.
+        var smoothedMono: Double?
+        var independentMono: Double?
         if let map = latestMap, let mapTime = latestMapTime, let intrinsics = intrinsics,
-           abs(timestamp - mapTime) <= AppConfig.monoMapMaxAge,
-           let z = aligner.metricDepth(map: map, at: .center) {
-            monocular = z * intrinsics.rangePerDepth(at: .center)
+           abs(timestamp - mapTime) <= AppConfig.monoMapMaxAge {
+            let k = intrinsics.rangePerDepth(at: .center)
+            if let z = aligner.metricDepth(map: map, at: .center) {
+                smoothedMono = z * k
+            }
+            if let fit = independentFit, let r = map.sample(.center),
+               let z = fit.metricDepth(relative: Double(r)) {
+                independentMono = z * k
+            }
         }
 
-        var measurements: [DepthMeasurement] = []
-        func add(_ kind: DepthSourceKind, _ range: Double?) -> Double? {
+        // ARKit feature points around the image center (from the last monocular job).
+        var featureRange: Double?
+        if let anchorsTime = latestAnchorsTime, let anchorIntrinsics = latestAnchorsIntrinsics,
+           abs(timestamp - anchorsTime) <= AppConfig.monoMapMaxAge {
+            featureRange = TransparencyRule.centerFeatureRange(anchors: latestAnchors,
+                                                               intrinsics: anchorIntrinsics,
+                                                               config: transparencyConfig)
+        }
+
+        func measurement(_ kind: DepthSourceKind, _ range: Double?,
+                         fitError: Double? = nil) -> DepthMeasurement? {
             guard let range = range, range.isFinite, range > 0,
                   DepthNoiseModel.validRange(kind: kind).contains(range) else { return nil }
             let sigma = DepthNoiseModel.sigma(kind: kind, range: range,
                                               geoHorizontalAccuracy: horizontalAccuracy,
-                                              fitRelativeError: kind == .monocular ? fitError : nil)
-            measurements.append(DepthMeasurement(kind: kind, range: range, sigma: sigma))
-            return range
+                                              fitRelativeError: fitError)
+            return DepthMeasurement(kind: kind, range: range, sigma: sigma)
         }
-        snapshot.lidar = add(.lidar, center?.lidar)
-        snapshot.arRaycast = add(.arRaycast, center?.arRaycast)
-        snapshot.streetscape = add(.streetscape, center?.streetscape)
-        snapshot.monocular = add(.monocular, monocular)
-        snapshot.fused = DepthFusion.fuse(measurements)
+        let lidar = measurement(.lidar, center?.lidar)
+        let arRaycast = measurement(.arRaycast, center?.arRaycast)
+        let streetscape = measurement(.streetscape, center?.streetscape)
+        let feature = measurement(.featurePoint, featureRange)
+        let smoothedMonoMeasurement = measurement(.monocular, smoothedMono,
+                                                  fitError: aligner.current?.relativeRMSE)
+        let independentMonoMeasurement = measurement(.monocular, independentMono,
+                                                     fitError: independentFit?.relativeRMSE)
+        let metric: [DepthMeasurement] = [lidar, arRaycast, streetscape, feature].compactMap { $0 }
+
+        // Glass check: LiDAR / plane raycast (near) against evidence glass cannot
+        // fool (far). The monocular vote comes from the independent fit; the smoothed
+        // fit is only a fallback while there is none.
+        var evidence = metric
+        if let mono = independentMonoMeasurement ?? smoothedMonoMeasurement {
+            evidence.append(mono)
+        }
+        let verdict = transparencyDetector.update(measurements: evidence, now: timestamp)
+
+        // Fusion: behind glass, LiDAR / plane hits are dropped and the image depth
+        // (independent fit first) takes over; otherwise the smoothed fit is steadier.
+        let mono = verdict.isTransparent
+            ? (independentMonoMeasurement ?? smoothedMonoMeasurement)
+            : (smoothedMonoMeasurement ?? independentMonoMeasurement)
+        var fusionInput = metric
+        if let mono = mono {
+            fusionInput.append(mono)
+        }
+        if verdict.isTransparent {
+            fusionInput.removeAll { TransparencyRule.glassSensitiveKinds.contains($0.kind) }
+        }
+
+        snapshot.lidar = lidar?.range
+        snapshot.arRaycast = arRaycast?.range
+        snapshot.streetscape = streetscape?.range
+        snapshot.featurePoint = feature?.range
+        snapshot.monocular = mono?.range
+        snapshot.transparency = verdict
+        snapshot.rejectedGlassAnchors = rejectedGlassAnchors
+        snapshot.fused = DepthFusion.fuse(fusionInput)
 
         let result = snapshot
         DispatchQueue.main.async { [weak self] in

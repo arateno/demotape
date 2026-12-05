@@ -37,6 +37,8 @@ final class AppModel: ObservableObject {
     let repository: CommentRepository
     let notifications = NotificationLog()
     let stream = CommentStreamPresenter()
+    /// Debug comment markers (dots where the HIT logic places each comment).
+    let markers = CommentMarkerSource()
     private let depthEngine: DepthEngine
     private let hitLoop = CommentHitLoop()
 
@@ -68,6 +70,7 @@ final class AppModel: ObservableObject {
     private var hitGate = RateGate()
     private var debugGate = RateGate()
     private var housekeepingGate = RateGate()
+    private var markerGate = RateGate()
     private var lastHeatmapTime: TimeInterval?
 
     // MARK: Init
@@ -86,6 +89,9 @@ final class AppModel: ObservableObject {
         }
         repository.onNotice = { [weak self] message in
             self?.notifications.add(message)
+        }
+        markers.provider = { [weak self] in
+            self?.makeCommentMarkerFrame()
         }
 
         session.$isLocalized
@@ -200,6 +206,7 @@ final class AppModel: ObservableObject {
         session.monocularDepthNeeded = !repository.comments.isEmpty
             || fused == nil
             || fused?.primary == .monocular
+            || depth?.transparency?.isTransparent == true
         if commentCount != repository.comments.count {
             commentCount = repository.comments.count
         }
@@ -244,7 +251,9 @@ final class AppModel: ObservableObject {
         debugMode = debugMode.next
         session.showStreetscapeMeshes = (debugMode == .depth)
         session.depthVisualizationActive = (debugMode == .depth)
+        session.commentMarkersActive = (debugMode != .hidden)
         if debugMode == .hidden {
+            markers.clear()
             debugText = ""
             commentRows = []
             heatmap = nil
@@ -316,6 +325,19 @@ final class AppModel: ObservableObject {
         }
         lines.append(parts.joined(separator: " / "))
 
+        var glassLine: String
+        if let verdict = depth?.transparency, verdict.isTransparent {
+            let near = verdict.nearRange.map { String(format: "%.1fm", $0) } ?? "--"
+            let far = verdict.farEstimate.map { String(format: "%.1fm", $0) } ?? "--"
+            glassLine = "ガラス検知: \(near) → \(far)（画像深度を使用）"
+        } else {
+            glassLine = "ガラス検知: なし"
+        }
+        if let rejected = depth?.rejectedGlassAnchors, rejected > 0 {
+            glassLine += " / 除外アンカー \(rejected)点"
+        }
+        lines.append(glassLine)
+
         if let fit = depth?.scaleFit {
             var line = String(format: "スケール: %@ RMSE %.0f%% (n=%ld)",
                               fit.model.rawValue, fit.relativeRMSE * 100, fit.inlierCount)
@@ -364,12 +386,94 @@ final class AppModel: ObservableObject {
         return rows
     }
 
+    // MARK: Debug comment markers
+
+    /// Called by the marker overlay's display link (so only while it is on screen).
+    /// Runs the same HIT evaluation as `runHitTest` on the latest frame and maps each
+    /// projection point to view coordinates. nil = keep the previous frame.
+    private func makeCommentMarkerFrame() -> CommentMarkerFrame? {
+        guard debugMode != .hidden else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard markerGate.shouldRun(now: now, interval: Self.markerInterval(tier)) else { return nil }
+
+        guard session.isLocalized, let sample = session.latest, sample.isLocalized,
+              let pose = sample.geoPose, let transform = sample.displayTransform,
+              let viewport = sample.viewportSize else {
+            return CommentMarkerFrame()
+        }
+        var comments = repository.comments
+        if comments.count > AppConfig.debugMarkerLimit {
+            comments = Array(comments.prefix(AppConfig.debugMarkerLimit))
+        }
+        guard !comments.isEmpty else { return CommentMarkerFrame() }
+
+        let results = hitLoop.detect(comments: comments, sample: sample, pose: pose,
+                                     depth: depth, lidarGrid: session.lidarGrid)
+        var frame = CommentMarkerFrame()
+        frame.markers.reserveCapacity(results.count)
+        for (index, result) in results.enumerated() {
+            if index < comments.count, let point = result.imagePoint, point.isInsideImage {
+                // Normalized sensor image → normalized view → points.
+                let normalized = CGPoint(x: point.u, y: point.v).applying(transform)
+                let position = CGPoint(x: normalized.x * viewport.width,
+                                       y: normalized.y * viewport.height)
+                // The portrait view crops the sensor image, so a point can be inside
+                // the image and still off screen.
+                if position.x >= 0, position.x <= viewport.width,
+                   position.y >= 0, position.y <= viewport.height {
+                    let style: CommentMarkerStyle
+                    if result.isHit {
+                        style = .hit
+                    } else if result.occluded {
+                        style = .occluded
+                    } else {
+                        style = .visible
+                    }
+                    frame.markers.append(CommentMarker(
+                        position: position, style: style,
+                        label: Self.markerLabel(text: comments[index].text, distance: result.distance)))
+                    continue
+                }
+            }
+            // Out of view (also behind the camera): count on the side it lies.
+            if result.relativeBearingDegrees < 0 {
+                frame.leftCount += 1
+            } else {
+                frame.rightCount += 1
+            }
+        }
+        return frame
+    }
+
+    /// ≤ 30 Hz (the overlay's display link runs at 30 Hz), less when the device is hot.
+    private static func markerInterval(_ tier: PerformanceTier) -> TimeInterval {
+        switch tier {
+        case .full: return 0.03
+        case .reduced: return 0.066
+        case .minimal: return 0.2
+        }
+    }
+
+    /// "先頭8文字 12.3m"
+    private static func markerLabel(text: String, distance: Double) -> String {
+        var head = ""
+        var count = 0
+        for character in text {
+            if character.isNewline { continue }
+            head.append(character)
+            count += 1
+            if count >= AppConfig.debugMarkerLabelLength { break }
+        }
+        return head + String(format: " %.1fm", distance)
+    }
+
     private static func label(_ kind: DepthSourceKind) -> String {
         switch kind {
         case .lidar: return "LiDAR"
         case .arRaycast: return "ARKit"
         case .streetscape: return "Streetscape"
         case .monocular: return "Mono"
+        case .featurePoint: return "特徴点"
         }
     }
 

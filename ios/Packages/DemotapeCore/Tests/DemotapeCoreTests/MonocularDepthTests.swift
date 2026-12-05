@@ -176,6 +176,29 @@ final class MonocularDepthTests: XCTestCase {
         XCTAssertLessThan(worstRelativeError(al, scene.map), 0.05)
     }
 
+    /// §4.9: `fit` is the raw fit of `update` without EMA / state.
+    func testAlignerFitDoesNotMutate() throws {
+        let scene = syntheticScene(model: .inverseDepth)
+        let al = MonocularScaleAligner()
+        let fit = try XCTUnwrap(al.fit(map: scene.map, anchors: scene.anchors))
+        XCTAssertNil(al.current)
+        XCTAssertEqual(fit.model, .inverseDepth)
+        XCTAssertEqual(fit.a, 0.5008820975262621, accuracy: 1e-6)
+        XCTAssertEqual(fit.b, -0.050407639901359345, accuracy: 1e-6)
+        XCTAssertEqual(fit.inlierCount, 36)
+        XCTAssertNil(al.fit(map: scene.map, anchors: Array(scene.anchors.prefix(7))))
+
+        // fit == the raw fit `update` returns
+        let updated = try XCTUnwrap(al.update(map: scene.map, anchors: scene.anchors))
+        XCTAssertEqual(updated, fit)
+        XCTAssertEqual(al.current, fit)
+        // a different fit afterwards leaves `current` alone (no EMA, no replacement)
+        let otherScene = syntheticScene(model: .inverseDepth, seed: 7, scale: 4.0)
+        let other = try XCTUnwrap(al.fit(map: otherScene.map, anchors: otherScene.anchors))
+        XCTAssertEqual(other.a, 0.25, accuracy: 0.01)
+        XCTAssertEqual(al.current, fit)
+    }
+
     func testAlignerTooFewAnchors() {
         let scene = syntheticScene(model: .inverseDepth, noise: 0.0, outlierFraction: 0.0)
         let al = MonocularScaleAligner()

@@ -627,13 +627,40 @@ class HitConfig:
 
 
 class HitResult:
-    def __init__(self, comment_id, is_hit, distance, angle_deg, image_point, occluded):
+    def __init__(self, comment_id, is_hit, distance, angle_deg, image_point, occluded,
+                 relative_bearing_deg=0.0):
         self.comment_id = comment_id
         self.is_hit = is_hit
         self.distance = distance
         self.angle_deg = angle_deg
         self.image_point = image_point
         self.occluded = occluded
+        self.relative_bearing_deg = relative_bearing_deg
+
+
+MIN_HORIZONTAL_LENGTH = 1e-9
+
+
+def relative_bearing_deg(offset: Vec3, forward: Vec3) -> float:
+    """Signed angle from `forward` to `offset`, both projected on the horizontal (E, N)
+    plane: degrees in (-180, 180], positive = clockwise / right (a target east of a
+    north-facing camera is +90). 0 if either projection is ~zero or non-finite."""
+    oe, on = offset[0], offset[1]
+    fe, fn = forward[0], forward[1]
+    offset_length = math.sqrt(oe * oe + on * on)
+    forward_length = math.sqrt(fe * fe + fn * fn)
+    if not (math.isfinite(offset_length) and math.isfinite(forward_length)):
+        return 0.0
+    if not (offset_length > MIN_HORIZONTAL_LENGTH and forward_length > MIN_HORIZONTAL_LENGTH):
+        return 0.0
+    cross_value = oe * fn - on * fe
+    dot_value = oe * fe + on * fn
+    degrees = math.atan2(cross_value, dot_value) * 180.0 / math.pi
+    if not math.isfinite(degrees):
+        return 0.0
+    if degrees <= -180.0:
+        return 180.0
+    return degrees
 
 
 def _usable_range(r: Optional[float]) -> Optional[float]:
@@ -664,7 +691,8 @@ def evaluate_hits(comments: List[Comment], camera: CameraPose, intrinsics: Optio
             scene_r = _usable_range(center_range)
         occluded = scene_r is not None and dist > scene_r * cfg.occlusion_ratio + cfg.occlusion_margin
         is_hit = dist <= cfg.max_view_distance and angle <= cfg.half_fov_deg and not occluded
-        out.append(HitResult(c.id, is_hit, dist, angle, image_point, occluded))
+        out.append(HitResult(c.id, is_hit, dist, angle, image_point, occluded,
+                             relative_bearing_deg(rel, forward)))
     return out
 
 

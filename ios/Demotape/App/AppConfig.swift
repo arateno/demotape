@@ -49,4 +49,8 @@ enum AppConfig {
     static let notificationLifetime: TimeInterval = 10
     static let notificationMaxCount = 3
     static let debugCommentListLimit = 12
+    /// Debug comment markers: at most this many comments are evaluated / drawn.
+    static let debugMarkerLimit = 200
+    /// Characters of the comment text shown next to a debug marker.
+    static let debugMarkerLabelLength = 8
 }

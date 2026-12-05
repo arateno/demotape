@@ -24,15 +24,21 @@ public struct HitResult: Equatable, Sendable {
     public var imagePoint: NormalizedPoint?
     /// True when depth says something is in front.
     public var occluded: Bool
+    /// Horizontal bearing of the projection point relative to the camera heading,
+    /// degrees in (−180, 180]; positive = right / clockwise (seen from above).
+    /// From `forwardENU` and the ENU offset projected on the (E, N) plane, so it
+    /// does not depend on device roll. 0 when either horizontal vector is ~zero.
+    public var relativeBearingDegrees: Double
 
     public init(commentID: String, isHit: Bool, distance: Double, angleDegrees: Double,
-                imagePoint: NormalizedPoint?, occluded: Bool) {
+                imagePoint: NormalizedPoint?, occluded: Bool, relativeBearingDegrees: Double = 0) {
         self.commentID = commentID
         self.isHit = isHit
         self.distance = distance
         self.angleDegrees = angleDegrees
         self.imagePoint = imagePoint
         self.occluded = occluded
+        self.relativeBearingDegrees = relativeBearingDegrees
     }
 }
 
@@ -77,10 +83,38 @@ public struct HitDetector {
                 occluded = dist > r * config.occlusionRatio + config.occlusionMargin
             }
             let isHit = dist <= config.maxViewDistance && angle <= config.halfFOVDegrees && !occluded
+            let bearing = HitDetector.relativeBearingDegrees(offset: rel, forward: forward)
             out.append(HitResult(commentID: comment.id, isHit: isHit, distance: dist,
-                                 angleDegrees: angle, imagePoint: imagePoint, occluded: occluded))
+                                 angleDegrees: angle, imagePoint: imagePoint, occluded: occluded,
+                                 relativeBearingDegrees: bearing))
         }
         return out
+    }
+
+    /// Horizontal vectors shorter than this (meters / unit length) have no bearing.
+    static let minHorizontalLength: Double = 1e-9
+
+    /// Signed angle from `forward` to `offset`, both projected on the horizontal
+    /// (E, N) plane: degrees in (−180, 180], positive = clockwise / right (a target
+    /// east of a north-facing camera is +90). 0 if either projection is ~zero
+    /// (looking straight up/down, target directly above/below) or non-finite.
+    static func relativeBearingDegrees(offset: Vec3, forward: Vec3) -> Double {
+        let offsetE = offset.x
+        let offsetN = offset.y
+        let forwardE = forward.x
+        let forwardN = forward.y
+        let offsetLength = (offsetE * offsetE + offsetN * offsetN).squareRoot()
+        let forwardLength = (forwardE * forwardE + forwardN * forwardN).squareRoot()
+        guard offsetLength.isFinite, forwardLength.isFinite else { return 0.0 }
+        guard offsetLength > minHorizontalLength, forwardLength > minHorizontalLength else { return 0.0 }
+        // heading(v) = atan2(E, N); the difference heading(offset) - heading(forward)
+        // is atan2(cross, dot) with the clockwise-positive cross product below.
+        let crossValue = offsetE * forwardN - offsetN * forwardE
+        let dotValue = offsetE * forwardE + offsetN * forwardN
+        let degrees = atan2(crossValue, dotValue) * 180.0 / Double.pi
+        guard degrees.isFinite else { return 0.0 }
+        if degrees <= -180.0 { return 180.0 }
+        return degrees
     }
 
     static func usableRange(_ r: Double?) -> Double? {

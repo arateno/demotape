@@ -9,6 +9,7 @@ import DemotapeCore
 final class CommentHitLoop {
     private let detector: HitDetector
     private var scheduler: HitScheduler
+    private let transparencyConfig = TransparencyConfig()
 
     /// Result of the latest evaluation per commentId (for the debug list).
     private(set) var lastResults: [String: HitResult] = [:]
@@ -36,36 +37,8 @@ final class CommentHitLoop {
             clearResults()
             return []
         }
-        let intrinsics = sample.intrinsics
-        let frameTime = sample.timestamp
-
-        // Only trust a fused center range that belongs to (roughly) this view.
-        var centerRange: Double?
-        if let depth = depth, abs(frameTime - depth.timestamp) <= 1.0 {
-            centerRange = depth.fused?.range
-        }
-
-        let lidarValid = DepthNoiseModel.validRange(kind: .lidar)
-        let freshGrid: LiDARGrid? = {
-            guard let grid = lidarGrid,
-                  abs(frameTime - grid.timestamp) <= AppConfig.lidarGridMaxAge else { return nil }
-            return grid
-        }()
-
-        // Metric range of the scene at an image point: LiDAR when it has a valid
-        // (close) reading there, otherwise the scale-aligned monocular map.
-        let sceneRange: (NormalizedPoint) -> Double? = { point in
-            if let grid = freshGrid, let z = grid.depth(at: point), lidarValid.contains(z) {
-                return z * intrinsics.rangePerDepth(at: point)
-            }
-            if let z = depth?.monocularDepth(at: point, time: frameTime) {
-                return z * intrinsics.rangePerDepth(at: point)
-            }
-            return nil
-        }
-
-        let results = detector.evaluate(comments: comments, camera: pose, intrinsics: intrinsics,
-                                        centerRange: centerRange, sceneRange: sceneRange)
+        let results = detect(comments: comments, sample: sample, pose: pose,
+                             depth: depth, lidarGrid: lidarGrid)
 
         var byID: [String: HitResult] = [:]
         byID.reserveCapacity(results.count)
@@ -87,5 +60,58 @@ final class CommentHitLoop {
             lookup[comment.id] = comment
         }
         return ids.compactMap { lookup[$0] }
+    }
+
+    /// Pure HIT evaluation (one result per comment, same order) without touching the
+    /// scheduler or `lastResults`. Also used by the debug comment markers so they show
+    /// exactly where — and how — the HIT logic sees each comment.
+    func detect(comments: [Comment], sample: FrameSample, pose: GeoCameraPose,
+                depth: DepthSnapshot?, lidarGrid: LiDARGrid?) -> [HitResult] {
+        guard !comments.isEmpty else { return [] }
+        let intrinsics = sample.intrinsics
+        let frameTime = sample.timestamp
+
+        // Only trust a fused center range that belongs to (roughly) this view.
+        var centerRange: Double?
+        if let depth = depth, abs(frameTime - depth.timestamp) <= 1.0 {
+            centerRange = depth.fused?.range
+        }
+
+        let lidarValid = DepthNoiseModel.validRange(kind: .lidar)
+        let freshGrid: LiDARGrid? = {
+            guard let grid = lidarGrid,
+                  abs(frameTime - grid.timestamp) <= AppConfig.lidarGridMaxAge else { return nil }
+            return grid
+        }()
+
+        // Glass in front of the camera (§4.9): LiDAR measures the pane, not the scene.
+        let config = transparencyConfig
+        var behindGlass = false
+        if let depth = depth, abs(frameTime - depth.timestamp) <= 1.0 {
+            behindGlass = depth.transparency?.isTransparent == true
+        }
+
+        // Metric range of the scene at an image point: LiDAR when it has a valid
+        // (close) reading there, otherwise the scale-aligned monocular map. LiDAR is
+        // skipped while the center verdict says "glass", and overruled per pixel when
+        // the image depth is far behind it.
+        let sceneRange: (NormalizedPoint) -> Double? = { point in
+            let monoZ = depth?.monocularDepth(at: point, time: frameTime)
+            if !behindGlass, let grid = freshGrid, let lidarZ = grid.depth(at: point),
+               lidarValid.contains(lidarZ) {
+                if let monoZ = monoZ,
+                   TransparencyRule.isTransparentHit(near: lidarZ, far: monoZ, config: config) {
+                    return monoZ * intrinsics.rangePerDepth(at: point)
+                }
+                return lidarZ * intrinsics.rangePerDepth(at: point)
+            }
+            if let monoZ = monoZ {
+                return monoZ * intrinsics.rangePerDepth(at: point)
+            }
+            return nil
+        }
+
+        return detector.evaluate(comments: comments, camera: pose, intrinsics: intrinsics,
+                                 centerRange: centerRange, sceneRange: sceneRange)
     }
 }

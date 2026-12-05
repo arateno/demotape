@@ -22,6 +22,7 @@ final class DepthFusionTests: XCTestCase {
         XCTAssertEqual(DepthNoiseModel.validRange(kind: .arRaycast), 0.2...15.0)
         XCTAssertEqual(DepthNoiseModel.validRange(kind: .streetscape), 1.0...200.0)
         XCTAssertEqual(DepthNoiseModel.validRange(kind: .monocular), 0.3...150.0)
+        XCTAssertEqual(DepthNoiseModel.validRange(kind: .featurePoint), 0.2...80.0)
     }
 
     func testSigmaValues() {
@@ -32,6 +33,7 @@ final class DepthFusionTests: XCTestCase {
         XCTAssertEqual(sigma(.monocular, 2.6), 0.78, accuracy: 1e-12)
         XCTAssertEqual(sigma(.monocular, 10.0, fit: 0.1), 1.5, accuracy: 1e-12)
         XCTAssertEqual(sigma(.monocular, 0.3, fit: 0.1), 0.115, accuracy: 1e-12)   // floor 0.1
+        XCTAssertEqual(sigma(.featurePoint, 10.0), 0.55, accuracy: 1e-12)          // 0.05 + 0.3 + 0.2
         XCTAssertEqual(sigma(.lidar, Double.nan), Double.infinity)
         // bad optional inputs fall back to the defaults
         XCTAssertEqual(sigma(.streetscape, 40.0, geo: Double.nan), sigma(.streetscape, 40.0))
@@ -53,7 +55,7 @@ final class DepthFusionTests: XCTestCase {
 
     func testRawValues() {
         XCTAssertEqual(DepthSourceKind.allCases.map { $0.rawValue },
-                       ["lidar", "arRaycast", "streetscape", "monocular"])
+                       ["lidar", "arRaycast", "streetscape", "monocular", "featurePoint"])
     }
 
     // MARK: fusion
@@ -94,6 +96,10 @@ final class DepthFusionTests: XCTestCase {
     }
 
     func testFuseConflictStreetscapeVsNearRaycast() throws {
+        // NOTE (ARCHITECTURE.md §4.9): this "near precise hit wins" behaviour is intentional and
+        // stays. Glass in front of the camera is handled BEFORE fusion: `TransparencyDetector`
+        // compares the glass-sensitive kinds against independent evidence and, when transparent,
+        // the app removes `TransparencyRule.glassSensitiveKinds` from the fusion input.
         // Streetscape says 40 m (sigma 2.81), an ARKit plane raycast says 3 m (sigma 0.17).
         // They disagree by far more than 3 combined sigma, so exactly one survives.
         // The weighted median is the heavier (more precise) measurement = the 3 m

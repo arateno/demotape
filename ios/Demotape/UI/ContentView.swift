@@ -19,6 +19,12 @@ struct ContentView: View {
                     inputFocused = false
                 }
 
+            // Debug: dots where the HIT logic places each loaded comment.
+            if model.debugMode != .hidden {
+                CommentMarkersView(source: model.markers)
+                    .transition(.opacity)
+            }
+
             // Plain white stream text above the camera, below the controls.
             CommentStreamView(presenter: model.stream)
                 .ignoresSafeArea()

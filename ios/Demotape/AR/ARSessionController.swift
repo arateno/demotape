@@ -72,6 +72,16 @@ final class ARSessionController: NSObject, ObservableObject,
     var depthVisualizationActive = false
     /// At the `.minimal` tier monocular depth only runs while this is true.
     var monocularDepthNeeded = true
+    /// Debug: the comment markers are on screen. While true the image → view mapping
+    /// (`ARFrame.displayTransform`) is captured into `latest` (≤ 30 Hz).
+    var commentMarkersActive = false {
+        didSet {
+            if !commentMarkersActive {
+                markerDisplayTransform = nil
+                markerViewportSize = nil
+            }
+        }
+    }
 
     // MARK: Private
 
@@ -89,6 +99,9 @@ final class ARSessionController: NSObject, ObservableObject,
     private var gridGate = RateGate()
     private var lidarGate = RateGate()
     private var monoGate = RateGate()
+    private var markerGate = RateGate()
+    private var markerDisplayTransform: CGAffineTransform?
+    private var markerViewportSize: CGSize?
 
     /// World-space hit points kept as scale anchors (re-projected into the frame
     /// that is sent to the depth network, so camera motion in between is harmless).
@@ -350,6 +363,21 @@ final class ARSessionController: NSObject, ObservableObject,
                                           height: Double(resolution.height))
         var arTrackingNormal = false
         if case .normal = camera.trackingState { arTrackingNormal = true }
+        if commentMarkersActive {
+            // The mapping only changes with the viewport, so refreshing it at ≤ 30 Hz
+            // and carrying the last value in between is exact.
+            if markerGate.shouldRun(now: now, interval: 0.03) || markerDisplayTransform == nil {
+                let viewport = arView.bounds.size
+                if viewport.width > 1, viewport.height > 1 {
+                    markerDisplayTransform = frame.displayTransform(for: .portrait,
+                                                                    viewportSize: viewport)
+                    markerViewportSize = viewport
+                } else {
+                    markerDisplayTransform = nil
+                    markerViewportSize = nil
+                }
+            }
+        }
         latest = FrameSample(timestamp: now,
                              cameraTransform: cameraTransform,
                              intrinsics: intrinsics,
@@ -357,7 +385,9 @@ final class ARSessionController: NSObject, ObservableObject,
                              earthTracking: earthTracking,
                              earthState: earthState,
                              geoPose: pose,
-                             isLocalized: localized)
+                             isLocalized: localized,
+                             displayTransform: markerDisplayTransform,
+                             viewportSize: markerViewportSize)
 
         // 4. Rate-limited jobs.
         let tier = self.tier
@@ -562,12 +592,14 @@ final class ARSessionController: NSObject, ObservableObject,
             }
         }
 
-        // ARKit raw feature points (VIO triangulation; sparse but long range).
+        // ARKit raw feature points (VIO triangulation; sparse but long range). Tagged
+        // `.featurePoint`: unlike plane raycasts / LiDAR they see the textured scene
+        // *behind* clean glass, so they count as glass-independent evidence (§4.9).
         if let points = frame.rawFeaturePoints?.points, !points.isEmpty,
            resolution.width > 0, resolution.height > 0 {
             let limit = AppConfig.maxFeaturePointAnchors
             let step = max(1, (points.count + limit - 1) / limit)
-            let valid = DepthNoiseModel.validRange(kind: .arRaycast)
+            let valid = DepthNoiseModel.validRange(kind: .featurePoint)
             var index = 0
             while index < points.count {
                 let p = points[index]
@@ -582,7 +614,7 @@ final class ARSessionController: NSObject, ObservableObject,
                 guard point.isInsideImage else { continue }
                 anchors.append(DepthAnchor(point: point, metricDepth: z,
                                            weight: AppConfig.featurePointAnchorWeight,
-                                           kind: .arRaycast))
+                                           kind: .featurePoint))
             }
         }
 
@@ -597,7 +629,7 @@ final class ARSessionController: NSObject, ObservableObject,
             }
         }
 
-        // ARKit center raycast hit.
+        // ARKit center raycast hit (estimated plane — glass-sensitive, stays `.arRaycast`).
         if let hit = arRaycastHit, now - arRaycastHitTime <= AppConfig.anchorHitMaxAge,
            let anchor = Self.anchor(worldPoint: hit, viewMatrix: viewMatrix, intrinsics: intrinsics,
                                     kind: .arRaycast, geoHorizontalAccuracy: nil) {

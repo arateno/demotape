@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import simd
 import DemotapeCore
@@ -19,6 +20,12 @@ struct FrameSample {
     var geoPose: GeoCameraPose?
     /// Output of `LocalizationGate` for this frame.
     var isLocalized: Bool
+    /// `ARFrame.displayTransform(for: .portrait, viewportSize:)`: normalized sensor-image
+    /// coordinates → normalized view coordinates. Only captured while the debug comment
+    /// markers are on screen (nil otherwise).
+    var displayTransform: CGAffineTransform?
+    /// Size (points) of the AR view `displayTransform` was computed for.
+    var viewportSize: CGSize?
 }
 
 /// Coarse grid of LiDAR z-depths (sensor orientation, row-major).
@@ -70,11 +77,18 @@ struct MonoJob {
 struct DepthSnapshot {
     var timestamp: TimeInterval
     var fused: FusedDepth?
-    /// Per-source center ranges (m) that went into the fusion.
+    /// Per-source center ranges (m). While `transparency?.isTransparent` is true the
+    /// glass-sensitive ones (LiDAR, ARKit raycast) are reported but not fused.
     var lidar: Double?
     var arRaycast: Double?
     var streetscape: Double?
     var monocular: Double?
+    /// Median range of ARKit raw feature points around the image center.
+    var featurePoint: Double?
+    /// Glass verdict for the center of the view (nil until the first center publication).
+    var transparency: TransparencyVerdict?
+    /// Glass-sensitive scale anchors dropped by the last monocular job.
+    var rejectedGlassAnchors: Int = 0
     var scaleFit: ScaleFit?
     /// Latest relative depth map (sensor orientation) and the frame time it belongs to.
     var relativeMap: RelativeDepthMap?
@@ -87,6 +101,7 @@ struct DepthSnapshot {
         case .arRaycast: return arRaycast
         case .streetscape: return streetscape
         case .monocular: return monocular
+        case .featurePoint: return featurePoint
         }
     }
 

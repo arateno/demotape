@@ -26,7 +26,8 @@ LIDAR = "lidar"
 AR_RAYCAST = "arRaycast"
 STREETSCAPE = "streetscape"
 MONOCULAR = "monocular"
-ALL_KINDS = [LIDAR, AR_RAYCAST, STREETSCAPE, MONOCULAR]  # == DepthSourceKind.allCases order
+FEATURE_POINT = "featurePoint"  # ARKit raw feature points (ARCHITECTURE.md §4.9), appended last
+ALL_KINDS = [LIDAR, AR_RAYCAST, STREETSCAPE, MONOCULAR, FEATURE_POINT]  # == DepthSourceKind.allCases order
 
 DEFAULT_GEO_HORIZONTAL_ACCURACY = 5.0
 DEFAULT_FIT_RELATIVE_ERROR = 0.25
@@ -41,6 +42,8 @@ def valid_range(kind: str) -> Tuple[float, float]:
         return (1.0, 200.0)
     if kind == MONOCULAR:
         return (0.3, 150.0)
+    if kind == FEATURE_POINT:
+        return (0.2, 80.0)
     raise ValueError(kind)
 
 
@@ -66,6 +69,8 @@ def sigma(kind: str, rng: float, geo_horizontal_accuracy: Optional[float] = None
                 and fit_relative_error >= 0:
             e = fit_relative_error
         return max(0.1, e * r) + 0.05 * r
+    if kind == FEATURE_POINT:
+        return 0.05 + 0.03 * r + 0.002 * r * r
     raise ValueError(kind)
 
 
@@ -321,7 +326,9 @@ class MonocularScaleAligner:
         fit.inlier_count = inliers
         return fit
 
-    def update(self, depth_map: RelativeDepthMap, anchors: Sequence[DepthAnchor]) -> Optional[ScaleFit]:
+    def _raw_fit(self, depth_map: RelativeDepthMap,
+                 anchors: Sequence[DepthAnchor]) -> Optional[Tuple[ScaleFit, List[float]]]:
+        """Samples the anchors and fits both models; returns (best fit, sampled r values)."""
         rs: List[float] = []
         zs: List[float] = []
         ws: List[float] = []
@@ -350,6 +357,20 @@ class MonocularScaleAligner:
                 best = f
         if best is None:
             return None
+        return (best, rs)
+
+    def fit(self, depth_map: RelativeDepthMap, anchors: Sequence[DepthAnchor]) -> Optional[ScaleFit]:
+        """Same robust fit as `update`, but no EMA and no state mutation (§4.9)."""
+        result = self._raw_fit(depth_map, anchors)
+        if result is None:
+            return None
+        return result[0]
+
+    def update(self, depth_map: RelativeDepthMap, anchors: Sequence[DepthAnchor]) -> Optional[ScaleFit]:
+        result = self._raw_fit(depth_map, anchors)
+        if result is None:
+            return None
+        best, rs = result
 
         if best.relative_rmse <= self.max_acceptable_relative_rmse:
             cur = self.current

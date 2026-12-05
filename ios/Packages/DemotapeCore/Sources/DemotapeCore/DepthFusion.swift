@@ -4,7 +4,9 @@ import Foundation
 // Python mirror: tools/reference/depth_ref.py — keep both in sync.
 
 public enum DepthSourceKind: String, Codable, CaseIterable {
-    case lidar, arRaycast, streetscape, monocular
+    // `featurePoint` (ARKit raw feature points, §4.9) is appended last so the raw
+    // values and declaration order of the older cases stay unchanged.
+    case lidar, arRaycast, streetscape, monocular, featurePoint
 }
 
 public struct DepthMeasurement: Equatable {
@@ -44,6 +46,9 @@ public enum DepthNoiseModel {
     ///   alignment. The relative RMSE of the fit (default 25 %) scales with
     ///   range, floored at 10 cm, plus 5 % for the per-pixel error the fit
     ///   cannot see: `max(0.1, e r) + 0.05 r`.
+    /// - `featurePoint`: ARKit raw feature points are VIO triangulations; with
+    ///   a hand-held baseline the depth error grows quadratically with range:
+    ///   `0.05 + 0.03 r + 0.002 r²`.
     ///
     /// A non-finite `range` yields `.infinity` (never fused). Non-finite or
     /// negative optional inputs fall back to their defaults.
@@ -69,6 +74,8 @@ public enum DepthNoiseModel {
                 e = f
             }
             return max(0.1, e * r) + 0.05 * r
+        case .featurePoint:
+            return 0.05 + 0.03 * r + 0.002 * r * r
         }
     }
 
@@ -83,6 +90,8 @@ public enum DepthNoiseModel {
             return 1.0...200.0
         case .monocular:
             return 0.3...150.0
+        case .featurePoint:
+            return 0.2...80.0
         }
     }
 }
@@ -178,12 +187,13 @@ public enum DepthFusion {
     }
 
     /// Declaration order of `DepthSourceKind` (deterministic tie-break).
-    private static func kindOrder(_ kind: DepthSourceKind) -> Int {
+    static func kindOrder(_ kind: DepthSourceKind) -> Int {
         switch kind {
         case .lidar: return 0
         case .arRaycast: return 1
         case .streetscape: return 2
         case .monocular: return 3
+        case .featurePoint: return 4
         }
     }
 }

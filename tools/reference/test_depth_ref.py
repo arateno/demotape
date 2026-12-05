@@ -6,7 +6,7 @@ import math
 import pytest
 
 from depth_ref import (
-    ALL_KINDS, AR_RAYCAST, DEPTH, INVERSE_DEPTH, LIDAR, MONOCULAR, STREETSCAPE,
+    ALL_KINDS, AR_RAYCAST, DEPTH, FEATURE_POINT, INVERSE_DEPTH, LIDAR, MONOCULAR, STREETSCAPE,
     DepthAnchor, DepthMeasurement, LCG, MonocularScaleAligner, RelativeDepthMap, ScaleFit,
     fuse, sigma, synthetic_scene, true_depth, valid_range,
 )
@@ -23,6 +23,7 @@ def test_valid_ranges():
     assert valid_range(AR_RAYCAST) == (0.2, 15.0)
     assert valid_range(STREETSCAPE) == (1.0, 200.0)
     assert valid_range(MONOCULAR) == (0.3, 150.0)
+    assert valid_range(FEATURE_POINT) == (0.2, 80.0)
 
 
 def test_sigma_values():
@@ -33,6 +34,7 @@ def test_sigma_values():
     assert sigma(MONOCULAR, 2.6) == pytest.approx(0.78, abs=1e-12)
     assert sigma(MONOCULAR, 10.0, fit_relative_error=0.1) == pytest.approx(1.5, abs=1e-12)
     assert sigma(MONOCULAR, 0.3, fit_relative_error=0.1) == pytest.approx(0.115, abs=1e-12)  # floor 0.1
+    assert sigma(FEATURE_POINT, 10.0) == pytest.approx(0.55, abs=1e-12)   # 0.05 + 0.3 + 0.2
     assert sigma(LIDAR, float("nan")) == math.inf
     # bad optional inputs fall back to the defaults
     assert sigma(STREETSCAPE, 40.0, geo_horizontal_accuracy=float("nan")) == sigma(STREETSCAPE, 40.0)

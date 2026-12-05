@@ -113,6 +113,43 @@ final class HitDetectionTests: XCTestCase {
         XCTAssertFalse(try at(0.0, south: 71.0).isHit)       // 121 m > maxViewDistance
     }
 
+    func testRelativeBearing() throws {
+        func helper(_ offset: Vec3, _ forward: Vec3) -> Double {
+            return HitDetector.relativeBearingDegrees(offset: offset, forward: forward)
+        }
+        // helper: (offset, forward) in ENU, only the horizontal (E, N) parts matter
+        XCTAssertEqual(helper(Vec3(1, 0, 0), Vec3(0, 1, 0)), 90.0, accuracy: 1e-12)     // east of north-facing
+        XCTAssertEqual(helper(Vec3(-1, 0, 0), Vec3(0, 1, 0)), -90.0, accuracy: 1e-12)
+        XCTAssertEqual(helper(Vec3(0, -1, 0), Vec3(0, 1, 0)), 180.0)                    // behind
+        XCTAssertEqual(helper(Vec3(-0.0, -1, 0), Vec3(-0.0, 1, 0)), 180.0)              // atan2 = -pi -> +180
+        XCTAssertEqual(helper(Vec3(0, 7, 0), Vec3(0, 1, 0)), 0.0)
+        XCTAssertEqual(helper(Vec3(0, 5, 0), Vec3(1, 0, 0)), -90.0, accuracy: 1e-12)    // north of east-facing
+        XCTAssertEqual(helper(Vec3(-1, -1, 0), Vec3(0, 1, 0)), -135.0, accuracy: 1e-12)
+        XCTAssertEqual(helper(Vec3(1, 1, 5), Vec3(0, 1, -3)), 45.0, accuracy: 1e-12)    // vertical parts ignored
+        XCTAssertEqual(helper(Vec3(0, 0, 5), Vec3(0, 1, 0)), 0.0)                       // target straight above
+        XCTAssertEqual(helper(Vec3(3, 0, 0), Vec3(0, 0, 1)), 0.0)                       // camera looking straight up
+        XCTAssertEqual(helper(Vec3(Double.nan, 1, 0), Vec3(0, 1, 0)), 0.0)
+
+        // through evaluate: the projection point is 50 m north of Omiya
+        let c = try northComment(id: "far")
+        func bearing(_ heading: Double, _ elevation: Double) throws -> Double {
+            let cam = TestSupport.pose(TestSupport.omiya, TestSupport.lookQuat(heading: heading, elevation: elevation))
+            let result = try XCTUnwrap(detector.evaluate(comments: [c], camera: cam, intrinsics: nil,
+                                                         centerRange: nil, sceneRange: noDepth).first)
+            return result.relativeBearingDegrees
+        }
+        XCTAssertEqual(try bearing(0.0, 0.0), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(try bearing(270.0, 0.0), 90.0, accuracy: 1e-6)      // facing west: north is to the right
+        XCTAssertEqual(try bearing(90.0, 0.0), -90.0, accuracy: 1e-6)      // facing east: north is to the left
+        let behind = try bearing(180.0, 0.0)                               // +180 or just above -180
+        XCTAssertEqual(abs(behind), 180.0, accuracy: 1e-6)
+        XCTAssertEqual(try bearing(300.0, 40.0), 60.0, accuracy: 1e-6)     // independent of elevation
+        XCTAssertEqual(try bearing(30.0, -20.0), -30.0, accuracy: 1e-6)
+        let plain = HitResult(commentID: "x", isHit: true, distance: 1.0, angleDegrees: 0.0,
+                              imagePoint: nil, occluded: false)
+        XCTAssertEqual(plain.relativeBearingDegrees, 0.0)
+    }
+
     func testOcclusion() throws {
         let c = try northComment(id: "occ")
         let cam = TestSupport.pose(TestSupport.omiya, TestSupport.lookQuat(heading: 0.0, elevation: 0.0))
